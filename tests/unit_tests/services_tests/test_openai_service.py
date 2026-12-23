@@ -1,5 +1,5 @@
-from unittest.mock import MagicMock
-from uuid import uuid4
+from unittest.mock import MagicMock, patch
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -82,3 +82,49 @@ def test_get_prompt_raises_when_no_files(settings_stub, monkeypatch):
     with pytest.raises(OSError) as ei:
         svc.get_prompt("recipes.parse-recipe-ingredients")
     assert "Unable to load prompt" in str(ei.value)
+
+
+def test_resolve_request_headers_empty():
+    assert OpenAIService._resolve_request_headers(None) is None
+    assert OpenAIService._resolve_request_headers({}) is None
+
+
+def test_resolve_request_headers_static_unchanged():
+    headers = {"X-Custom": "static-value"}
+    assert OpenAIService._resolve_request_headers(headers) == {"X-Custom": "static-value"}
+
+
+def test_resolve_request_headers_replaces_uuid_placeholder():
+    resolved = OpenAIService._resolve_request_headers(
+        {
+            "x-opencode-session": "{{uuid}}",
+            "x-prefixed": "ses_{{uuid}}",
+            "x-static": "unchanged",
+        }
+    )
+    assert resolved is not None
+    session_id = resolved["x-opencode-session"]
+    assert UUID(session_id).version == 4
+    assert resolved["x-prefixed"] == f"ses_{session_id}"
+    assert resolved["x-static"] == "unchanged"
+
+
+def test_get_client_generates_unique_uuid_per_call(settings_stub):
+    svc = OpenAIService(_make_mock_repos())
+    provider = MagicMock()
+    provider.base_url = "https://opencode.ai/inference/go/openai/v1"
+    provider.api_key = "test-key"
+    provider.timeout = 30
+    provider.request_headers = {"x-opencode-session": "{{uuid}}"}
+    provider.request_params = None
+
+    with patch.object(openai_module, "AsyncOpenAI") as mock_client:
+        svc.get_client(provider)
+        svc.get_client(provider)
+
+    assert mock_client.call_count == 2
+    first_id = mock_client.call_args_list[0].kwargs["default_headers"]["x-opencode-session"]
+    second_id = mock_client.call_args_list[1].kwargs["default_headers"]["x-opencode-session"]
+    assert UUID(first_id).version == 4
+    assert UUID(second_id).version == 4
+    assert first_id != second_id

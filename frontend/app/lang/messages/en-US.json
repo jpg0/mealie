@@ -316,6 +316,7 @@
       "provider-update-failed": "Failed to update provider",
       "provider-delete-failed": "Failed to delete provider",
       "request-headers": "Request Headers",
+      "request-headers-description": "Use {placeholder} as a placeholder to generate a unique UUID per request (e.g. x-opencode-session: {placeholder}).",
       "request-params": "Request Parameters",
       "no-default-provider-warning": "You have not set a default provider, so AI features are disabled"
     }

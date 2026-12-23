@@ -69,8 +69,11 @@
               {{ $t('search.advanced') }}
             </v-expansion-panel-title>
             <v-expansion-panel-text class="px-0">
-              <div class="mb-2 text-subtitle-2">
+              <div class="mb-1 text-subtitle-2">
                 {{ $t('group.ai-provider-settings.request-headers') }}
+              </div>
+              <div class="mb-2 text-caption text-medium-emphasis">
+                {{ $t('group.ai-provider-settings.request-headers-description', { placeholder: '{{uuid}}' }) }}
               </div>
               <BaseKeyValueEditor
                 v-model="formData.requestHeaders"

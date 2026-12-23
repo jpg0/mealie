@@ -18,6 +18,8 @@ For most users, choosing an OpenAI model (such as `gpt-5`) and supplying the Ope
 
 If you have another provider you'd like to use, such as Azure, you can configure Mealie to use that instead as long as it has an OpenAI-compatible API. For instance, a common self-hosted alternative to OpenAI is [Ollama](https://ollama.com/). To use Ollama with Mealie, set your `base_url` to `http://localhost:11434/v1` (where `http://localhost:11434` is wherever you're hosting Ollama, and `/v1` enables the OpenAI-compatible endpoints). Note that you *must* provide an API key, even though it is ultimately ignored by Ollama.
 
+Some providers require dynamic per-request headers (such as a conversation/session ID). In **Advanced → Request Headers**, you can use the `{{uuid}}` placeholder, which is replaced with a fresh UUIDv4 on each request. For example, to use [OpenCode Go](https://opencode.ai/), set `base_url` to `https://opencode.ai/inference/go/openai/v1` and add a request header `x-opencode-session` with value `{{uuid}}`.
+
 Note that some models are capable of handling multiple features (e.g. `gpt-5` can handle both normal chat requests and image recognition requests). You may configure one provider for multiple provider features.
 
 While Mealie has prompts for each AI task, you can override these with your own prompts if you'd like. For more information, check out the [backend configuration](./installation/ai-providers.md).

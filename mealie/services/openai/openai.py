@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from textwrap import dedent
 from typing import TypeVar
+from uuid import uuid4
 
 import openai
 from openai import AsyncOpenAI
@@ -135,12 +136,22 @@ class OpenAIService(BaseService):
 
         super().__init__()
 
+    @staticmethod
+    def _resolve_request_headers(headers: dict[str, str] | None) -> dict[str, str] | None:
+        if not headers:
+            return None
+        request_uuid = str(uuid4())
+        return {
+            key: value.replace("{{uuid}}", request_uuid) if "{{uuid}}" in value else value
+            for key, value in headers.items()
+        }
+
     def get_client(self, provider: AIProviderOut) -> AsyncOpenAI:
         return AsyncOpenAI(
             base_url=provider.base_url or None,
             api_key=provider.api_key,
             timeout=provider.timeout,
-            default_headers=provider.request_headers or None,
+            default_headers=self._resolve_request_headers(provider.request_headers),
             default_query=provider.request_params or None,
         )
 
