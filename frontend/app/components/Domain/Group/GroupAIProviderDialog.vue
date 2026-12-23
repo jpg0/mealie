@@ -73,7 +73,7 @@
                 {{ $t('group.ai-provider-settings.request-headers') }}
               </div>
               <div class="mb-2 text-caption text-medium-emphasis">
-                {{ $t('group.ai-provider-settings.request-headers-description', { placeholder: '{{uuid}}' }) }}
+                {{ $t('group.ai-provider-settings.request-headers-description', { placeholder: uuidPlaceholder }) }}
               </div>
               <BaseKeyValueEditor
                 v-model="formData.requestHeaders"
@@ -119,6 +119,7 @@ const init = ref(false);
 
 const form = ref();
 const advancedPanel = ref<number | undefined>(undefined);
+const uuidPlaceholder = "{{uuid}}";
 
 const isEdit = computed(() => !!props.providerId);
 
