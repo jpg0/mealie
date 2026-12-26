@@ -37,7 +37,7 @@
             :loading="sortLoading"
           >
             <v-icon :start="!$vuetify.display.xs">
-              {{ preferences.sortIcon }}
+              {{ sortIcon }}
             </v-icon>
             {{ $vuetify.display.xs ? null : $t("general.sort") }}
           </v-btn>
@@ -75,12 +75,20 @@
               <v-list-item-title>{{ $t("general.updated") }}</v-list-item-title>
             </div>
           </v-list-item>
-          <v-list-item @click="sortRecipes(EVENTS.lastMade)">
+          <v-list-item v-if="isOwnGroup" @click="sortRecipes(EVENTS.lastMade)">
             <div class="d-flex align-center flex-nowrap">
               <v-icon class="mr-2" inline>
                 {{ $globals.icons.chefHat }}
               </v-icon>
               <v-list-item-title>{{ $t("general.last-made") }}</v-list-item-title>
+            </div>
+          </v-list-item>
+          <v-list-item @click="sortRecipes(EVENTS.totalTime)">
+            <div class="d-flex align-center flex-nowrap">
+              <v-icon class="mr-2" inline>
+                {{ $globals.icons.clockOutline }}
+              </v-icon>
+              <v-list-item-title>{{ $t("recipe.total-time") }}</v-list-item-title>
             </div>
           </v-list-item>
           <v-list-item @click="sortRecipes(EVENTS.shuffle)">
@@ -110,20 +118,21 @@
         <v-row v-if="!useMobileCards">
           <v-col
             v-for="recipe in recipes"
-            :key="recipe.id!"
+            :key="recipe.id"
             :sm="6"
             :md="6"
             :lg="4"
             :xl="3"
           >
             <RecipeCard
-              :name="recipe.name!"
+              :name="recipe.name"
               :description="recipe.description!"
-              :slug="recipe.slug!"
+              :slug="recipe.slug"
               :rating="recipe.rating!"
               :image="recipe.image!"
-              :tags="recipe.tags!"
-              :recipe-id="recipe.id!"
+              :tags="recipe.tags"
+              :recipe-id="recipe.id"
+              @item-selected="(item, urlPrefix) => emit('itemSelected', item, urlPrefix)"
             />
           </v-col>
         </v-row>
@@ -133,7 +142,7 @@
         >
           <v-col
             v-for="recipe in recipes"
-            :key="recipe.id!"
+            :key="recipe.id"
             cols="12"
             :sm="singleColumn ? '12' : '12'"
             :md="singleColumn ? '12' : '6'"
@@ -141,13 +150,14 @@
             :xl="singleColumn ? '12' : '3'"
           >
             <RecipeCardMobile
-              :name="recipe.name!"
+              :name="recipe.name"
               :description="recipe.description!"
-              :slug="recipe.slug!"
+              :slug="recipe.slug"
               :rating="recipe.rating!"
               :image="recipe.image!"
-              :tags="recipe.tags!"
-              :recipe-id="recipe.id!"
+              :tags="recipe.tags"
+              :recipe-id="recipe.id"
+              @item-selected="(item, urlPrefix) => emit('itemSelected', item, urlPrefix)"
             />
           </v-col>
         </v-row>
@@ -158,6 +168,7 @@
       <AppLoader
         v-if="loading"
         :loading="loading"
+        :waiting-text="$t('general.loading-recipes')"
       />
     </v-fade-transition>
     <AppScrollToTop />
@@ -168,9 +179,10 @@
 import { useThrottleFn } from "@vueuse/core";
 import RecipeCard from "./RecipeCard.vue";
 import RecipeCardMobile from "./RecipeCardMobile.vue";
+import type { UrlPrefixParam } from "./RecipeChips.vue";
 import { useLoggedInState } from "~/composables/use-logged-in-state";
 import { useLazyRecipes } from "~/composables/recipes";
-import type { Recipe } from "~/lib/api/types/recipe";
+import type { RecipeSummary, TagOut } from "~/lib/api/types/recipe";
 import { useUserSortPreferences } from "~/composables/use-users/preferences";
 import type { RecipeSearchQuery } from "~/lib/api/user/recipes/recipe";
 
@@ -183,7 +195,7 @@ interface Props {
   icon?: string | null;
   title?: string | null;
   singleColumn?: boolean;
-  recipes?: Recipe[];
+  recipes?: RecipeSummary[];
   query?: RecipeSearchQuery | null;
 }
 const props = withDefaults(defineProps<Props>(), {
@@ -197,8 +209,9 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const emit = defineEmits<{
-  replaceRecipes: [recipes: Recipe[]];
-  appendRecipes: [recipes: Recipe[]];
+  replaceRecipes: [recipes: RecipeSummary[]];
+  appendRecipes: [recipes: RecipeSummary[]];
+  itemSelected: [item: TagOut, urlPrefix: UrlPrefixParam];
 }>();
 
 const display = useDisplay();
@@ -210,8 +223,12 @@ const EVENTS = {
   created: "created",
   updated: "updated",
   lastMade: "lastMade",
+  totalTime: "totalTime",
   shuffle: "shuffle",
 };
+
+// recipes without a value can't be ranked by these, so they always go to the end regardless of direction
+const NULLS_LAST_ORDER_BY = ["total_time_seconds"];
 
 const auth = useMealieAuth();
 const { $globals } = useNuxtApp();
@@ -222,6 +239,21 @@ const useMobileCards = computed(() => {
 
 const displayTitleIcon = computed(() => {
   return props.icon || $globals.icons.tags;
+});
+
+const requestedOrderBy = computed(() => props.query?.orderBy || preferences.value.orderBy);
+const effectiveOrderBy = computed(() => {
+  return !isOwnGroup.value && requestedOrderBy.value === "last_made" ? "created_at" : requestedOrderBy.value;
+});
+
+const sortIcon = computed(() => {
+  if (!isOwnGroup.value && requestedOrderBy.value === "last_made") {
+    return preferences.value.orderDirection === "asc"
+      ? $globals.icons.sortCalendarAscending
+      : $globals.icons.sortCalendarDescending;
+  }
+
+  return preferences.value.sortIcon;
 });
 
 const sortLoading = ref(false);
@@ -237,6 +269,7 @@ const ready = ref(false);
 const loading = ref(false);
 
 const { fetchMore, getRandom } = useLazyRecipes(isOwnGroup.value ? null : groupSlug.value);
+let latestRequestId = 0;
 const { savePosition, getSavedPage, restorePosition } = useScrollPosition();
 const router = useRouter();
 
@@ -259,8 +292,9 @@ const queryFilter = computed(() => {
 
 async function fetchRecipes(pageCount = 1) {
   const orderDir = props.query?.orderDirection || preferences.value.orderDirection;
-  const orderByNullPosition = props.query?.orderByNullPosition || orderDir === "asc" ? "first" : "last";
-  const orderBy = props.query?.orderBy || preferences.value.orderBy;
+  const orderBy = effectiveOrderBy.value;
+  const orderByNullPosition = props.query?.orderByNullPosition
+    || (NULLS_LAST_ORDER_BY.includes(orderBy) || orderDir !== "asc" ? "last" : "first");
   const localQuery = { ...props.query };
   if (orderBy === "random") {
     localQuery._searchSeed = randomSeed.value;
@@ -282,9 +316,14 @@ onMounted(async () => {
   const savedPage = getSavedPage(route.path);
 
   if (savedPage && savedPage > 2) {
+    const requestId = ++latestRequestId;
     page.value = 1;
     hasMore.value = true;
     const newRecipes = await fetchRecipes(savedPage);
+    if (requestId !== latestRequestId) {
+      loading.value = false;
+      return;
+    }
     if (newRecipes.length < perPage * savedPage) {
       hasMore.value = false;
     }
@@ -295,7 +334,6 @@ onMounted(async () => {
   }
   else {
     await initRecipes();
-    ready.value = true;
     if (savedPage) {
       restorePosition(route.path);
     }
@@ -312,13 +350,13 @@ watch(
       lastQuery = newValueString;
       ready.value = false;
       await initRecipes();
-      ready.value = true;
     }
   },
 );
 
 async function initRecipes() {
-  if (preferences.value.orderBy === "random") {
+  const requestId = ++latestRequestId;
+  if (effectiveOrderBy.value === "random") {
     randomSeed.value = Date.now().toString();
   }
   page.value = 1;
@@ -327,6 +365,10 @@ async function initRecipes() {
   // we double-up the first call to avoid a bug with large screens that render
   // the entire first page without scrolling, preventing additional loading
   const newRecipes = await fetchRecipes(page.value + 1);
+  // A newer load can finish first
+  if (requestId !== latestRequestId) {
+    return;
+  }
   if (newRecipes.length < perPage) {
     hasMore.value = false;
   }
@@ -335,6 +377,7 @@ async function initRecipes() {
   page.value = page.value + 1;
 
   emit(REPLACE_RECIPES_EVENT, newRecipes);
+  ready.value = true;
 }
 
 const infiniteScroll = useThrottleFn(async () => {
@@ -343,9 +386,14 @@ const infiniteScroll = useThrottleFn(async () => {
   }
 
   loading.value = true;
+  const requestId = latestRequestId;
   page.value = page.value + 1;
 
   const newRecipes = await fetchRecipes();
+  if (requestId !== latestRequestId) {
+    loading.value = false;
+    return;
+  }
   if (newRecipes.length < perPage) {
     hasMore.value = false;
   }
@@ -360,6 +408,10 @@ const infiniteScroll = useThrottleFn(async () => {
 
 async function sortRecipes(sortType: string) {
   if (sortLoading.value || loading.value) {
+    return;
+  }
+
+  if (!isOwnGroup.value && sortType === EVENTS.lastMade) {
     return;
   }
 
@@ -415,6 +467,15 @@ async function sortRecipes(sortType: string) {
         true,
       );
       break;
+    case EVENTS.totalTime:
+      setter(
+        "total_time_seconds",
+        $globals.icons.sortAscending,
+        $globals.icons.sortDescending,
+        "asc",
+        true,
+      );
+      break;
     case EVENTS.shuffle:
       setter(
         "random",
@@ -435,9 +496,15 @@ async function sortRecipes(sortType: string) {
 
   sortLoading.value = true;
   loading.value = true;
+  const requestId = ++latestRequestId;
 
   // fetch new recipes
   const newRecipes = await fetchRecipes();
+  if (requestId !== latestRequestId) {
+    sortLoading.value = false;
+    loading.value = false;
+    return;
+  }
   emit(REPLACE_RECIPES_EVENT, newRecipes);
 
   sortLoading.value = false;

@@ -5,10 +5,16 @@
     "recipe": {
         "unique-name-error": "Nomes de receitas devem ser únicos",
         "recipe-created": "Receita criada",
+        "made-this-as-side": "{name} fez como acompanhamento",
+        "made-this-for-breakfast": "{name} fez no café da manhã",
+        "made-this-for-lunch": "{name} fez no almoço",
+        "made-this-for-dinner": "{name} fez no jantar",
+        "made-this-for-snack": "{name} fez como lanche",
+        "made-this-for-drink": "{name} fez como bebida",
+        "made-this-for-dessert": "{name} fez como sobremesa",
         "recipe-image-deleted": "Imagem da receita deletada",
         "recipe-defaults": {
-            "ingredient-note": "1 Xícara de Farinha",
-            "step-text": "Passos das receitas, assim como outros campos na página da receita, suportam sintaxe \"markdown\".\n\n**Adicione um link**\n\n[Meu Link](https://demo.mealie.io)\n"
+            "name": "Nova receita"
         },
         "servings-text": {
             "makes": "Produz",
@@ -19,20 +25,57 @@
             "yields": "Rendimento"
         },
         "and-amount": "e {amount}",
-        "or-ingredient": "ou {ingredient}",
+        "pdf": {
+            "cookbook": "Livro de receitas",
+            "contents": "Sumário",
+            "ingredients": "Ingredientes",
+            "instructions": "Modo de preparo",
+            "notes": "Notas",
+            "prep-time": "Preparo",
+            "cook-time": "Cozimento",
+            "total-time": "Total"
+        },
+        "import-errors": {
+            "ai-not-enabled": "Os serviços de IA não estão ativados",
+            "ai-request-failed": "O provedor de IA não conseguiu concluir a solicitação. Tente de novo",
+            "document-too-many-images": "{filename} tem imagens demais para processar (mais de {max_images}).",
+            "document-unreadable": "Não foi possível ler {filename}. Ele pode estar vazio, danificado, protegido por senha ou sem texto.",
+            "image-provider-not-enabled": "Os serviços de imagem com IA não estão ativados",
+            "invalid-mealie-export": "Parece uma receita exportada do Mealie, mas não foi possível importá-la",
+            "no-recipe-found": "Nenhuma receita encontrada na fonte informada",
+            "no-source": "Nenhum conteúdo, imagem ou URL foi informado",
+            "provider-returned-nothing": "O provedor de IA não devolveu uma receita",
+            "unknown-error": "Algo deu errado ao criar a receita. Tente de novo",
+            "unreadable-source": "Não foi possível ler nenhum conteúdo da fonte informada",
+            "video-download-failed": "Não foi possível baixar o vídeo. Ele pode ser privado, ter sido removido ou ser de um site não suportado"
+        },
         "create-progress": {
-            "creating-recipe-with-ai": "Criando receita com IA...",
+            "creating-recipe": "Criando receita...",
             "creating-recipe-from-transcript-with-ai": "Criando receita da transcrição com IA...",
             "creating-recipe-from-webpage-data": "Criando receita de dados de páginas web...",
             "downloading-image": "Baixando imagem...",
             "downloading-video": "Baixando vídeo...",
+            "enriching-instructions": "Detalhando os passos...",
             "extracting-recipe-data": "Extraindo dados da receita...",
             "fetching-webpage": "Buscando página web...",
-            "transcribing-audio-with-ai": "Transcrevendo áudio com IA..."
+            "organizing-recipe": "Organizando receita...",
+            "reading-images-with-ai": "Lendo imagens com IA...",
+            "reading-source-with-ai": "Lendo a fonte com IA...",
+            "transcribing-audio-with-ai": "Transcrevendo áudio com IA...",
+            "translating-recipe": "Traduzindo receita..."
         }
     },
     "mealplan": {
-        "no-recipes-match-your-rules": "Nenhuma receita corresponde às suas regras"
+        "no-recipes-match-your-rules": "Nenhuma receita corresponde às suas regras",
+        "entry-type": {
+            "breakfast": "café da manhã",
+            "lunch": "almoço",
+            "dinner": "jantar",
+            "side": "acompanhamento",
+            "snack": "lanche",
+            "drink": "bebida",
+            "dessert": "sobremesa"
+        }
     },
     "user": {
         "user-updated": "Usuário atualizado",
@@ -44,9 +87,10 @@
         "report-deleted": "Relatório excluído."
     },
     "exceptions": {
-        "permission_denied": "Você não tem permissão para realizar esta ação",
+        "permission-denied": "Você não tem permissão para realizar esta ação",
         "recursive-recipe-link": "Uma receita não pode referenciar a si mesma, diretamente ou indiretamente",
         "no-entry-found": "O recurso solicitado não foi encontrado",
+        "rate-limit-error": "O provedor de IA está limitando as solicitações. Aguarde um pouco e tente de novo",
         "integrity-error": "Erro de integridade de banco de dados",
         "username-conflict-error": "Este nome de usuário já está em uso",
         "email-conflict-error": "Este e-mail já está em uso"
@@ -58,7 +102,43 @@
         "generic-updated-with-url": "{name} foi atualizado, {url}",
         "generic-duplicated": "{name} foi duplicada",
         "generic-deleted": "{name} foi excluído",
-        "logged-out": "Desconectado"
+        "logged-out": "Desconectado",
+        "event-title": {
+            "test-message": "Mensagem de teste",
+            "webhook-task": "Tarefa de webhook",
+            "recipe-created": "Receita criada",
+            "recipe-updated": "Receita atualizada",
+            "recipe-deleted": "Receita excluída",
+            "user-signup": "Cadastro de usuário",
+            "data-migrations": "Migrações de dados",
+            "data-export": "Exportação de dados",
+            "data-import": "Importação de dados",
+            "mealplan-entry-created": "Refeição adicionada ao plano",
+            "mealplan-entry-updated": "Refeição do plano atualizada",
+            "mealplan-entry-deleted": "Refeição removida do plano",
+            "shopping-list-created": "Lista de compras criada",
+            "shopping-list-updated": "Lista de compras atualizada",
+            "shopping-list-deleted": "Lista de compras excluída",
+            "cookbook-created": "Livro de receitas criado",
+            "cookbook-updated": "Livro de receitas atualizado",
+            "cookbook-deleted": "Livro de receitas excluído",
+            "tag-created": "Tag criada",
+            "tag-updated": "Tag atualizada",
+            "tag-deleted": "Tag excluída",
+            "category-created": "Categoria criada",
+            "category-updated": "Categoria atualizada",
+            "category-deleted": "Categoria excluída",
+            "label-created": "Marcador criado",
+            "label-updated": "Marcador atualizado",
+            "label-deleted": "Marcador excluído"
+        },
+        "test-message-body": "Esta é uma notificação de teste do Mealie.",
+        "mealplan-entry-created": "Refeição adicionada ao plano em {date}: {entry_type}",
+        "mealplan-entry-updated": "Refeição do plano atualizada em {date}: {entry_type}",
+        "mealplan-entry-deleted": "Refeição removida do plano em {date}: {entry_type}",
+        "mealplan-range-entry-created": "Refeição adicionada ao plano de {date} a {end_date}: {entry_type}",
+        "mealplan-range-entry-updated": "Refeição do plano atualizada de {date} a {end_date}: {entry_type}",
+        "mealplan-range-entry-deleted": "Refeição removida do plano de {date} a {end_date}: {entry_type}"
     },
     "datetime": {
         "year": "ano|anos",

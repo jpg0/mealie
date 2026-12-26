@@ -35,7 +35,9 @@ const normalizeLigatures = replaceAllBuilder(new Map([
 ]));
 
 /**
- * @deprecated prefer fuse.js/use-search.ts
+ * @deprecated for general filtering, prefer fuse.js/use-search.ts.
+ * Still used by use-search.ts: its deterministic tiers need normalized
+ * comparison, which Fuse's single fuzzy score can't provide.
  */
 export const normalize = (str: string) => {
   if (!str) {
@@ -56,6 +58,23 @@ export const normalizeFilter: FilterFunction = (value: string, query: string) =>
   const normalizeQuery = normalize(query);
   return normalizedValue.includes(normalizeQuery);
 };
+
+/**
+ * Returns the first http or https URL in a text, or null if there is none.
+ * Shared text often holds a title and a URL, separated by spaces or new lines.
+ */
+export function findHttpUrl(text: string): string | null {
+  for (const word of text.split(/\s+/)) {
+    try {
+      const parsed = new URL(word);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        return word;
+      }
+    }
+    catch { /* not a URL */ }
+  }
+  return null;
+}
 
 export function uuid4() {
   return "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c =>

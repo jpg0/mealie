@@ -41,7 +41,19 @@ export const useMealieAuth = function () {
     const params = new URLSearchParams(window.location.search);
     const { data: token } = await $axios.get<{ access_token: string; token_type: "bearer" }>("/api/auth/oauth/callback", { params });
     auth.setToken(token.access_token);
+
     await auth.getSession();
+    if (auth.status.value !== "authenticated") {
+      throw new Error("OIDC sign-in succeeded but the session could not be established");
+    }
+  }
+
+  /** Returns whether the session was established; getSession swallows its own errors, so this can be false */
+  async function reverseProxySignIn(): Promise<boolean> {
+    const { data: token } = await $axios.get<{ access_token: string; token_type: "bearer" }>("/api/auth/reverse-proxy");
+    auth.setToken(token.access_token);
+    await auth.getSession();
+    return auth.status.value === "authenticated";
   }
 
   return {
@@ -50,7 +62,8 @@ export const useMealieAuth = function () {
     token: auth.token,
     signIn: auth.signIn,
     signOut: auth.signOut,
-    refresh: auth.refresh,
+    getSession: auth.getSession,
     oauthSignIn,
+    reverseProxySignIn,
   };
 };

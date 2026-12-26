@@ -1,4 +1,4 @@
-from sqlite3 import IntegrityError
+from sqlalchemy.exc import IntegrityError
 
 from mealie.lang.providers import Translator
 
@@ -38,9 +38,26 @@ class SlugError(Exception):
     pass
 
 
+class MissingRequiredData(Exception):
+    """
+    This exception is raised when a full-replacement update is missing data that the
+    resource cannot exist without.
+    """
+
+    pass
+
+
 class NoEntryFound(Exception):
     """
     This exception is raised when a user tries to access a resource that does not exist.
+    """
+
+    pass
+
+
+class MealPlanEntriesChanged(Exception):
+    """
+    This exception is raised when meal plan entries change during a reorder operation.
     """
 
     pass

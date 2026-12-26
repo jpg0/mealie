@@ -2,6 +2,7 @@
   <div class="text-center">
     <BaseDialog
       v-model="dialogDeleteImage"
+      bottom-sheet
       :title="$t('recipe.delete-image')"
       :icon="$globals.icons.alertCircle"
       color="error"
@@ -44,6 +45,17 @@
               :post="false"
               @uploaded="uploadImage"
             />
+            <v-btn
+              class="ml-2"
+              color="primary"
+              :loading="reading"
+              @click="pasteFromClipboard"
+            >
+              <v-icon start>
+                {{ $globals.icons.contentPaste }}
+              </v-icon>
+              {{ $t("general.paste") }}
+            </v-btn>
             <BaseButton
               class="ml-2"
               delete
@@ -80,22 +92,28 @@
 </template>
 
 <script setup lang="ts">
-import { alert } from "~/composables/use-toast";
 import { useUserApi } from "~/composables/api";
+import { useClipboardImage } from "~/composables/use-paste-image";
 
 const UPLOAD_EVENT = "upload";
+const CLIPBOARD_EVENT = "clipboard";
 const DELETE_EVENT = "delete";
+const REFRESH_EVENT = "refresh";
 
 const props = defineProps<{ slug: string }>();
 
 const emit = defineEmits<{
-  refresh: [];
+  refresh: [image: string];
   upload: [fileObject: File];
+  clipboard: [fileObject: File];
   delete: [];
 }>();
 
 const i18n = useI18n();
 const api = useUserApi();
+const { readImage } = useClipboardImage();
+
+const reading = ref(false);
 
 const url = ref("");
 const loading = ref(false);
@@ -107,28 +125,42 @@ function uploadImage(fileObject: File) {
   menu.value = false;
 }
 
-async function deleteImage() {
-  loading.value = true;
-  try {
-    await api.recipes.deleteImage(props.slug);
-    emit(DELETE_EVENT);
+async function pasteFromClipboard() {
+  reading.value = true;
+  const image = await readImage();
+  reading.value = false;
+
+  if (image) {
+    emit(CLIPBOARD_EVENT, image);
     menu.value = false;
   }
-  catch (e) {
-    alert.error(i18n.t("events.something-went-wrong"));
-    console.error("Failed to delete image", e);
+}
+
+async function deleteImage() {
+  loading.value = true;
+  const { error } = await api.recipes.deleteImage(props.slug);
+  loading.value = false;
+
+  if (error) {
+    return;
   }
-  finally {
-    loading.value = false;
-  }
+
+  emit(DELETE_EVENT);
+  menu.value = false;
 }
 
 async function getImageFromURL() {
   loading.value = true;
-  if (await api.recipes.updateImagebyURL(props.slug, url.value)) {
-    emit(DELETE_EVENT);
-  }
+  const { data, error } = await api.recipes.updateImagebyURL(props.slug, url.value);
   loading.value = false;
+
+  if (error) {
+    return;
+  }
+
+  if (data?.image) {
+    emit(REFRESH_EVENT, data.image);
+  }
   menu.value = false;
 }
 

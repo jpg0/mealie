@@ -6,9 +6,9 @@
       :label="$t('form.quantity-label-abbreviated')"
       :min="0"
       :precision="null"
-      control-variant="stacked"
-      style="flex: 1"
+      style="flex: 5"
       inset
+      @keydown.enter.prevent="emit('save')"
     />
     <InputLabelType
       v-model="listItem.unit"
@@ -17,17 +17,19 @@
       :label="$t('recipe.unit')"
       :icon="$globals.icons.units"
       :menu-props="{ location: menuDirection }"
-      style="flex: 3"
+      style="flex: 7"
       create
       @create="createAssignUnit"
     />
   </div>
   <v-textarea
     v-model="listItem.note"
+    clearable
     hide-details
     :label="$t('shopping-list.note')"
     rows="1"
     auto-grow
+    autocapitalize="none"
     @keypress="handleNoteKeyPress"
   />
   <div class="d-flex flex-wrap align-end ga-3">
@@ -55,12 +57,12 @@
 
 <script setup lang="ts">
 import { useShoppingListItemEditor } from "~/composables/shopping-list-page/use-shopping-list-item-editor";
-import type { ShoppingListItemCreate, ShoppingListItemOut } from "~/lib/api/types/household";
+import type { ShoppingListItemOut } from "~/lib/api/types/household";
 import type { MultiPurposeLabelOut } from "~/lib/api/types/labels";
-import type { IngredientUnit } from "~/lib/api/types/recipe";
+import type { IngredientUnitOut } from "~/lib/api/types/recipe";
 
 // modelValue as reactive v-model
-const listItem = defineModel<ShoppingListItemCreate | ShoppingListItemOut>({ required: true });
+const listItem = defineModel<ShoppingListItemOut>({ required: true });
 
 defineProps({
   labels: {
@@ -68,7 +70,7 @@ defineProps({
     required: true,
   },
   units: {
-    type: Array as () => IngredientUnit[],
+    type: Array as () => IngredientUnitOut[],
     required: true,
   },
 });

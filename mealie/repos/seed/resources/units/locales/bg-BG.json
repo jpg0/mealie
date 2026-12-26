@@ -27,25 +27,37 @@
         "name": "пинта",
         "plural_name": "пинти",
         "description": "",
-        "abbreviation": "pt"
+        "abbreviation": "пинта"
     },
     "quart": {
-        "name": "quart",
+        "name": "кварта",
         "plural_name": "кварти",
         "description": "",
-        "abbreviation": "qt"
+        "abbreviation": "кварта"
     },
     "gallon": {
-        "name": "gallon",
+        "name": "галон",
         "plural_name": "галона",
         "description": "",
-        "abbreviation": "gal"
+        "abbreviation": "галон"
     },
     "milliliter": {
         "name": "милилитър",
         "plural_name": "милилитра",
         "description": "",
-        "abbreviation": "ml"
+        "abbreviation": "мл"
+    },
+    "centiliter": {
+        "name": "centiliter",
+        "plural_name": "centiliters",
+        "description": "",
+        "abbreviation": "cl"
+    },
+    "deciliter": {
+        "name": "deciliter",
+        "plural_name": "deciliters",
+        "description": "",
+        "abbreviation": "dl"
     },
     "liter": {
         "name": "литър",
@@ -54,17 +66,17 @@
         "abbreviation": "л"
     },
     "pound": {
-        "name": "pound",
+        "name": "паунд",
         "plural_name": "паунда",
         "description": "",
-        "abbreviation": "lb",
+        "abbreviation": "фунт",
         "plural_abbreviation": "либри"
     },
     "ounce": {
-        "name": "ounce",
+        "name": "унция",
         "plural_name": "унции",
         "description": "",
-        "abbreviation": "oz"
+        "abbreviation": "унция"
     },
     "gram": {
         "name": "грам",
@@ -141,6 +153,30 @@
     "sprig": {
         "name": "клонче",
         "plural_name": "клончета",
+        "description": "",
+        "abbreviation": ""
+    },
+    "slice": {
+        "name": "slice",
+        "plural_name": "slices",
+        "description": "",
+        "abbreviation": ""
+    },
+    "stalk": {
+        "name": "stalk",
+        "plural_name": "stalks",
+        "description": "",
+        "abbreviation": ""
+    },
+    "sheet": {
+        "name": "sheet",
+        "plural_name": "sheets",
+        "description": "",
+        "abbreviation": ""
+    },
+    "drop": {
+        "name": "drop",
+        "plural_name": "drops",
         "description": "",
         "abbreviation": ""
     }

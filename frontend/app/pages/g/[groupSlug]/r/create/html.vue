@@ -19,6 +19,10 @@
             class="text-primary"
           >https://schema.org/Recipe</a>
         </p>
+        <p v-if="aiEnabled">
+          {{ $t("recipe.import-from-html-or-json-have-ai-read-it") }}
+          <router-link :to="aiImporterTarget" class="text-primary">{{ $t("recipe.import-with-ai") }}</router-link>.
+        </p>
         <v-switch
           v-model="state.isEditJSON"
           :label="$t('recipe.json-editor')"
@@ -100,6 +104,57 @@
           </v-card-text>
         </div>
       </v-card-actions>
+      <v-expand-transition>
+        <v-alert
+          v-if="state.error"
+          color="error"
+          class="mt-6 white--text"
+        >
+          <v-card-title class="ma-0 pa-0">
+            <v-icon
+              start
+              color="white"
+              size="x-large"
+            >
+              {{ $globals.icons.robot }}
+            </v-icon>
+            {{ $t("new-recipe.error-title") }}
+          </v-card-title>
+          <v-divider class="my-3 mx-2" />
+
+          <div class="force-url-white">
+            <p>
+              {{ errorDetails || $t("new-recipe.html-or-json-error-details") }}
+            </p>
+          </div>
+          <div class="d-flex row justify-space-around my-3 force-url-white">
+            <a
+              class="text-primary"
+              href="https://developers.google.com/search/docs/data-types/recipe"
+              target="_blank"
+              rel="noreferrer nofollow"
+            >
+              {{ $t("new-recipe.google-ld-json-info") }}
+            </a>
+            <a
+              class="text-primary"
+              href="https://github.com/mealie-recipes/mealie/issues"
+              target="_blank"
+              rel="noreferrer nofollow"
+            >
+              {{ $t("new-recipe.github-issues") }}
+            </a>
+            <a
+              class="text-primary"
+              href="https://schema.org/Recipe"
+              target="_blank"
+              rel="noreferrer nofollow"
+            >
+              {{ $t("new-recipe.recipe-markup-specification") }}
+            </a>
+          </div>
+        </v-alert>
+      </v-expand-transition>
     </div>
   </v-form>
 </template>
@@ -108,19 +163,31 @@
 import type { AxiosResponse } from "axios";
 import { useTagStore } from "~/composables/store/use-tag-store";
 import { useUserApi } from "~/composables/api";
+import { useGroupSelf } from "~/composables/use-groups";
 import { useNewRecipeOptions } from "~/composables/use-new-recipe-options";
 import { validators } from "~/composables/use-validators";
 import type { VForm } from "~/types/auto-forms";
 
 const state = reactive({
   error: false,
+  errorMessage: "",
   loading: false,
   isEditJSON: false,
 });
+// Messages the paste page cannot explain better than its generic advice: the scraper's bare
+// error codes, and the stream client's own fallback when no error message arrived.
+const genericErrors = ["BAD_RECIPE_DATA", "NO_RECIPE_DATA", "CONNECTION_ERROR", "Recipe creation failed"];
+const errorDetails = computed(() =>
+  state.errorMessage && !genericErrors.includes(state.errorMessage) ? state.errorMessage : null,
+);
 const auth = useMealieAuth();
 const route = useRoute();
 const groupSlug = computed(() => route.params.groupSlug as string || auth.user.value?.groupSlug || "");
 const domUrlForm = ref<VForm | null>(null);
+
+const { group } = useGroupSelf();
+const aiImporterTarget = computed(() => `/g/${groupSlug.value}/r/create/ai`);
+const aiEnabled = computed(() => !!group.value?.aiProviderSettings?.aiEnabled);
 
 const api = useUserApi();
 const tags = useTagStore();
@@ -191,8 +258,10 @@ async function createFromHtmlOrJson(htmlOrJsonData: string | object | null, impo
     dataString = JSON.stringify(htmlOrJsonData);
   }
 
+  state.error = false;
+  state.errorMessage = "";
   state.loading = true;
-  const { response } = await api.recipes.createOneByHtmlOrJson(
+  const { response, error } = await api.recipes.createOneByHtmlOrJson(
     dataString,
     importKeywordsAsTags,
     importCategories,
@@ -200,6 +269,13 @@ async function createFromHtmlOrJson(htmlOrJsonData: string | object | null, impo
     (message: string) => createStatus.value = message,
   );
   createStatus.value = null;
+  state.errorMessage = error?.message || "";
   handleResponse(response, importKeywordsAsTags);
 }
 </script>
+
+<style scoped>
+.force-url-white a {
+  color: white !important;
+}
+</style>

@@ -1,35 +1,12 @@
-<template>
-  <v-container>
-    <RecipeCardSection
-      v-if="recipes && isOwnGroup"
-      :icon="$globals.icons.heart"
-      :title="$t('user.user-favorites')"
-      :recipes="recipes"
-      :query="query"
-      @sort-recipes="assignSorted"
-      @replace-recipes="replaceRecipes"
-      @append-recipes="appendRecipes"
-      @delete="removeRecipe"
-    />
-  </v-container>
-</template>
-
 <script setup lang="ts">
-import RecipeCardSection from "~/components/Domain/Recipe/RecipeCardSection.vue";
-import { useLazyRecipes } from "~/composables/recipes";
-import { useLoggedInState } from "~/composables/use-logged-in-state";
+import { getFavoritesRoute } from "~/composables/use-recipe-explorer-search";
 
-const route = useRoute();
-const i18n = useI18n();
-const { isOwnGroup } = useLoggedInState();
-
-useSeoMeta({
-  title: i18n.t("general.favorites"),
+definePageMeta({
+  middleware: ["auth"],
 });
 
-const userId = route.params.id;
-const query = { queryFilter: `favoritedBy.id = "${userId}"` };
-const { recipes, appendRecipes, assignSorted, removeRecipe, replaceRecipes } = useLazyRecipes();
-</script>
+const route = useRoute();
+const auth = useMealieAuth();
 
-<style scoped></style>
+await navigateTo(getFavoritesRoute(auth.user.value?.groupSlug || "", route.params.id as string), { replace: true });
+</script>

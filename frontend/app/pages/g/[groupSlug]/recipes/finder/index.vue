@@ -25,13 +25,13 @@
               <v-col
                 cols="12"
                 no-gutters
+                class="finder-filters ga-2 mb-2"
                 :class="attrs.searchFilter.colClass"
               >
                 <SearchFilter
                   v-if="foods"
                   v-model="selectedFoods"
                   :items="foods"
-                  :class="attrs.searchFilter.filterClass"
                 >
                   <v-icon start>
                     {{ $globals.icons.foods }}
@@ -42,65 +42,16 @@
                   v-if="tools"
                   v-model="selectedTools"
                   :items="tools"
-                  :class="attrs.searchFilter.filterClass"
                 >
                   <v-icon start>
                     {{ $globals.icons.potSteam }}
                   </v-icon>
                   {{ $t("tool.tools") }}
                 </SearchFilter>
-                <div :class="attrs.searchFilter.filterClass">
-                  <v-badge
-                    :model-value="!!state.queryFilterJSON.parts && state.queryFilterJSON.parts.length > 0"
-                    size="small"
-                    color="primary"
-                    :content="(state.queryFilterJSON.parts || []).length"
-                  >
-                    <v-btn
-                      size="small"
-                      color="accent"
-                      dark
-                      @click="state.queryFilterMenu = !state.queryFilterMenu"
-                    >
-                      <v-icon start>
-                        {{ $globals.icons.filter }}
-                      </v-icon>
-                      {{ $t("recipe-finder.other-filters") }}
-                      <BaseDialog
-                        v-model="state.queryFilterMenu"
-                        :title="$t('recipe-finder.other-filters')"
-                        :icon="$globals.icons.filter"
-                        width="100%"
-                        max-width="1100px"
-                        :submit-disabled="!state.queryFilterEditorValue"
-                        can-confirm
-                        @confirm="saveQueryFilter"
-                      >
-                        <v-card-text>
-                          <QueryFilterBuilder
-                            :key="state.queryFilterMenuKey"
-                            :initial-query-filter="state.queryFilterJSON"
-                            :field-defs="queryFilterBuilderFields"
-                            @input="(value) => state.queryFilterEditorValue = value"
-                            @input-j-s-o-n="(value) => state.queryFilterEditorValueJSON = value"
-                          />
-                        </v-card-text>
-                        <template #custom-card-action>
-                          <BaseButton
-                            color="error"
-                            type="submit"
-                            @click="clearQueryFilter"
-                          >
-                            <template #icon>
-                              {{ $globals.icons.close }}
-                            </template>
-                            {{ $t("search.clear-selection") }}
-                          </BaseButton>
-                        </template>
-                      </BaseDialog>
-                    </v-btn>
-                  </v-badge>
-                </div>
+                <QueryFilterChips
+                  v-model:fields="filterFields"
+                  :field-defs="filterFieldDefs"
+                />
               </v-col>
             </v-row>
             <!-- Settings Menu -->
@@ -135,19 +86,17 @@
                     <v-card-text>
                       <div>
                         <v-number-input
-                          v-model="state.settings.maxMissingFoods"
+                          v-model="maxMissingFoods"
                           :precision="null"
                           :min="0"
-                          control-variant="stacked"
                           inset
                           hide-details
                           :label="$t('recipe-finder.max-missing-ingredients')"
                         />
                         <v-number-input
-                          v-model="state.settings.maxMissingTools"
+                          v-model="maxMissingTools"
                           :precision="null"
                           :min="0"
-                          control-variant="stacked"
                           inset
                           hide-details
                           :label="$t('recipe-finder.max-missing-tools')"
@@ -159,7 +108,6 @@
                           v-if="isOwnGroup"
                           v-model="state.settings.includeFoodsOnHand"
                           density="compact"
-                          size="small"
                           hide-details
                           class="my-auto"
                           :label="$t('recipe-finder.include-ingredients-on-hand')"
@@ -168,10 +116,16 @@
                           v-if="isOwnGroup"
                           v-model="state.settings.includeToolsOnHand"
                           density="compact"
-                          size="small"
                           hide-details
                           class="my-auto"
                           :label="$t('recipe-finder.include-tools-on-hand')"
+                        />
+                        <v-checkbox
+                          v-model="state.settings.includeSubstitutions"
+                          density="compact"
+                          hide-details
+                          class="my-auto"
+                          :label="$t('recipe-finder.include-substitutions')"
                         />
                       </div>
                     </v-card-text>
@@ -328,6 +282,7 @@
                     :recipe="item.recipe"
                     :missing-foods="item.missingFoods"
                     :missing-tools="item.missingTools"
+                    :substituted-foods="item.substitutedFoods"
                     :disable-checkbox="state.loading"
                     @add-food="addFood"
                     @remove-food="removeFood"
@@ -356,6 +311,7 @@
                     :recipe="item.recipe"
                     :missing-foods="item.missingFoods"
                     :missing-tools="item.missingTools"
+                    :substituted-foods="item.substitutedFoods"
                     :disable-checkbox="state.loading"
                     @add-food="addFood"
                     @remove-food="removeFood"
@@ -372,9 +328,7 @@
                 cols="12"
                 class="d-flex justify-center"
               >
-                <div class="text-center">
-                  <AppLoader waiting-text="" />
-                </div>
+                <AppLoader :waiting-text="$t('general.loading-recipes')" />
               </v-col>
             </v-row>
           </v-container>
@@ -402,9 +356,7 @@
           cols="12"
           class="d-flex justify-center"
         >
-          <div class="text-center">
-            <AppLoader waiting-text="" />
-          </div>
+          <AppLoader :waiting-text="$t('general.loading-recipes')" />
         </v-col>
       </v-row>
     </v-container>
@@ -416,15 +368,15 @@ import { watchDebounced } from "@vueuse/core";
 import { useUserApi } from "~/composables/api";
 import { usePublicExploreApi } from "~/composables/api/api-client";
 import { useLoggedInState } from "~/composables/use-logged-in-state";
-import { useFoodStore, usePublicFoodStore, useToolStore, usePublicToolStore } from "~/composables/store";
-import type { IngredientFood, RecipeSuggestionQuery, RecipeSuggestionResponseItem, RecipeTool } from "~/lib/api/types/recipe";
-import { Organizer } from "~/lib/api/types/non-generated";
-import QueryFilterBuilder from "~/components/Domain/QueryFilterBuilder.vue";
+import { useFoodStore, useOrganizerStores, usePublicFoodStore, useToolStore, usePublicToolStore } from "~/composables/store";
+import type { IngredientFoodOut, RecipeSuggestionQuery, RecipeSuggestionResponseItem, ToolOut } from "~/lib/api/types/recipe";
+import QueryFilterChips from "~/components/Domain/QueryFilterChips.vue";
+import { type Field, useQueryFilterBuilder } from "~/composables/use-query-filter-builder";
+import { useRecipeFilterFields } from "~/composables/use-recipe-filter-fields";
 import RecipeSuggestion from "~/components/Domain/Recipe/RecipeSuggestion.vue";
 import SearchFilter from "~/components/Domain/SearchFilter.vue";
-import type { QueryFilterJSON } from "~/lib/api/types/non-generated";
-import type { FieldDefinition } from "~/composables/use-query-filter-builder";
 import { useRecipeFinderPreferences } from "~/composables/use-users/preferences";
+import { hasSearchCriteria, normalizeMissingItemLimit } from "~/lib/recipe/recipe-finder";
 
 interface RecipeSuggestions {
   readyToMake: RecipeSuggestionResponseItem[];
@@ -452,18 +404,29 @@ const state = reactive({
   loading: false,
   recipesReady: false,
   settingsMenu: false,
-  queryFilterMenu: false,
-  queryFilterMenuKey: 0,
-  queryFilterEditorValue: "",
-  queryFilterEditorValueJSON: {},
   queryFilterJSON: preferences.value.queryFilterJSON,
   settings: {
-    maxMissingFoods: preferences.value.maxMissingFoods,
-    maxMissingTools: preferences.value.maxMissingTools,
+    maxMissingFoods: normalizeMissingItemLimit(preferences.value.maxMissingFoods),
+    maxMissingTools: normalizeMissingItemLimit(preferences.value.maxMissingTools),
     includeFoodsOnHand: preferences.value.includeFoodsOnHand,
     includeToolsOnHand: preferences.value.includeToolsOnHand,
+    includeSubstitutions: preferences.value.includeSubstitutions,
     queryFilter: preferences.value.queryFilter,
     limit: 20,
+  },
+});
+
+const maxMissingFoods = computed({
+  get: () => state.settings.maxMissingFoods,
+  set: (value) => {
+    state.settings.maxMissingFoods = normalizeMissingItemLimit(value);
+  },
+});
+
+const maxMissingTools = computed({
+  get: () => state.settings.maxMissingTools,
+  set: (value) => {
+    state.settings.maxMissingTools = normalizeMissingItemLimit(value);
   },
 });
 
@@ -483,6 +446,7 @@ watch(
     preferences.value.maxMissingTools = newState.settings.maxMissingTools;
     preferences.value.includeFoodsOnHand = newState.settings.includeFoodsOnHand;
     preferences.value.includeToolsOnHand = newState.settings.includeToolsOnHand;
+    preferences.value.includeSubstitutions = newState.settings.includeSubstitutions;
   },
   {
     deep: true,
@@ -499,7 +463,6 @@ const attrs = computed(() => {
     },
     searchFilter: {
       colClass: useMobile.value ? "d-flex flex-wrap justify-end" : "d-flex flex-wrap justify-start",
-      filterClass: useMobile.value ? "ml-4 mb-2" : "mr-4 mb-2",
     },
     settings: {
       colClass: useMobile.value ? "d-flex flex-wrap justify-end" : "d-flex flex-wrap justify-start",
@@ -508,13 +471,13 @@ const attrs = computed(() => {
 });
 
 const foodStore = isOwnGroup.value ? useFoodStore() : usePublicFoodStore(groupSlug.value);
-const foods = foodStore.store.value;
-const selectedFoods = ref<IngredientFood[]>([]);
-function addFood(food: IngredientFood) {
+const foods = foodStore.store;
+const selectedFoods = ref<IngredientFoodOut[]>([]);
+function addFood(food: IngredientFoodOut) {
   selectedFoods.value = [...selectedFoods.value, food];
   handleFoodUpdates();
 }
-function removeFood(food: IngredientFood) {
+function removeFood(food: IngredientFoodOut) {
   selectedFoods.value = selectedFoods.value.filter(f => f.id !== food.id);
   handleFoodUpdates();
 }
@@ -530,13 +493,13 @@ watch(
 );
 
 const toolStore = isOwnGroup.value ? useToolStore() : usePublicToolStore(groupSlug.value);
-const tools = toolStore.store.value;
-const selectedTools = ref<RecipeTool[]>([]);
-function addTool(tool: RecipeTool) {
+const tools = toolStore.store;
+const selectedTools = ref<ToolOut[]>([]);
+function addTool(tool: ToolOut) {
   selectedTools.value = [...selectedTools.value, tool];
   handleToolUpdates();
 }
-function removeTool(tool: RecipeTool) {
+function removeTool(tool: ToolOut) {
   selectedTools.value = selectedTools.value.filter(t => t.id !== tool.id);
   handleToolUpdates();
 }
@@ -582,11 +545,13 @@ async function hydrateTools() {
 }
 
 onMounted(async () => {
-  await Promise.all([hydrateFoods(), hydrateTools()]);
+  await Promise.all([hydrateFoods(), hydrateTools(), hydrateFilters()]);
   state.ready = true;
-  if (!selectedFoods.value.length) {
-    state.recipesReady = true;
-  };
+  if (!selectedFoods.value.length && !selectedTools.value.length) {
+    // The watcher does not start a search, because no value changes.
+    // Start the search here. The search can use the On Hand foods.
+    await searchSuggestions();
+  }
 });
 
 const recipeResponseItems = ref<RecipeSuggestionResponseItem[]>([]);
@@ -608,80 +573,91 @@ const recipeSuggestions = computed<RecipeSuggestions>(() => {
   };
 });
 
-watchDebounced(
-  [selectedFoods, selectedTools, state.settings], async () => {
-    // don't search for suggestions if no foods are selected
-    if (!selectedFoods.value.length) {
-      recipeResponseItems.value = [];
-      state.recipesReady = true;
-      return;
-    }
+let latestRequestId = 0;
 
-    state.loading = true;
-    const { data } = await api.recipes.getSuggestions(
-      {
-        limit: state.settings.limit,
-        queryFilter: state.settings.queryFilter,
-        maxMissingFoods: state.settings.maxMissingFoods,
-        maxMissingTools: state.settings.maxMissingTools,
-        includeFoodsOnHand: state.settings.includeFoodsOnHand,
-        includeToolsOnHand: state.settings.includeToolsOnHand,
-      } as RecipeSuggestionQuery,
-      selectedFoods.value.map(food => food.id),
-      selectedTools.value.map(tool => tool.id),
-    );
+async function searchSuggestions() {
+  const requestId = ++latestRequestId;
+  const hasCriteria = hasSearchCriteria({
+    foodCount: selectedFoods.value.length,
+    toolCount: selectedTools.value.length,
+    queryFilter: state.settings.queryFilter,
+    includeFoodsOnHand: state.settings.includeFoodsOnHand,
+  });
+  if (!hasCriteria) {
+    recipeResponseItems.value = [];
     state.loading = false;
-    if (!data) {
-      return;
-    }
-    recipeResponseItems.value = data.items;
     state.recipesReady = true;
-  },
+    return;
+  }
+
+  state.loading = true;
+  const { data } = await api.recipes.getSuggestions(
+    {
+      limit: state.settings.limit,
+      queryFilter: state.settings.queryFilter,
+      maxMissingFoods: state.settings.maxMissingFoods,
+      maxMissingTools: state.settings.maxMissingTools,
+      includeFoodsOnHand: state.settings.includeFoodsOnHand,
+      includeToolsOnHand: state.settings.includeToolsOnHand,
+      includeSubstitutions: state.settings.includeSubstitutions,
+    } as RecipeSuggestionQuery,
+    selectedFoods.value.map(food => food.id),
+    selectedTools.value.map(tool => tool.id),
+  );
+  // A newer search can finish first
+  if (requestId !== latestRequestId) {
+    return;
+  }
+
+  state.loading = false;
+  if (!data) {
+    return;
+  }
+  recipeResponseItems.value = data.items;
+  state.recipesReady = true;
+}
+
+watchDebounced(
+  [selectedFoods, selectedTools, state.settings],
+  searchSuggestions,
   {
     debounce: 500,
   },
 );
 
-const queryFilterBuilderFields: FieldDefinition[] = [
-  {
-    name: "recipe_category.id",
-    label: i18n.t("category.categories"),
-    type: Organizer.Category,
-  },
-  {
-    name: "tags.id",
-    label: i18n.t("tag.tags"),
-    type: Organizer.Tag,
-  },
-  {
-    name: "household_id",
-    label: i18n.t("household.households"),
-    type: Organizer.Household,
-  },
-  {
-    name: "user_id",
-    label: i18n.t("user.users"),
-    type: Organizer.User,
-  },
-  {
-    name: "last_made",
-    label: i18n.t("general.last-made"),
-    type: "relativeDate",
-  },
-];
+// Tools are left out on purpose: the finder has its own tool picker with "max missing tools",
+// and a second tool filter would contradict it.
+const filterFieldDefs = useRecipeFilterFields({ exclude: ["tools.id"] });
 
-function clearQueryFilter() {
-  state.queryFilterEditorValue = "";
-  state.queryFilterEditorValueJSON = { parts: [] } as QueryFilterJSON;
-  state.settings.queryFilter = "";
-  state.queryFilterJSON = { parts: [] } as QueryFilterJSON;
-  state.queryFilterMenu = false;
-  state.queryFilterMenuKey += 1;
+const { buildAppliedQueryFilterString, fieldsFromJSON, fieldsToJSON, getAppliedFields, isOrganizerType } = useQueryFilterBuilder();
+const filterStores = useOrganizerStores(filterFieldDefs.map(fieldDef => fieldDef.type).filter(isOrganizerType));
+const filterFields = ref<Field[]>([]);
+
+function syncQueryFilter() {
+  state.settings.queryFilter = buildAppliedQueryFilterString(filterFields.value);
+  state.queryFilterJSON = fieldsToJSON(getAppliedFields(filterFields.value));
 }
 
-function saveQueryFilter() {
-  state.settings.queryFilter = state.queryFilterEditorValue || "";
-  state.queryFilterJSON = state.queryFilterEditorValueJSON || { parts: [] } as QueryFilterJSON;
-  state.queryFilterMenu = false;
+watch(filterFields, syncQueryFilter);
+
+async function hydrateFilters() {
+  if (preferences.value.queryFilterJSON?.parts?.length) {
+    try {
+      filterFields.value = await fieldsFromJSON(preferences.value.queryFilterJSON, filterFieldDefs, filterStores);
+    }
+    catch (error) {
+      console.error(error);
+    }
+  }
+
+  // A saved filter that no longer loads would otherwise keep applying without a chip to show it
+  syncQueryFilter();
 }
 </script>
+
+<style scoped>
+/* The sidebar is narrow, so the chips always get their own line below the buttons */
+.finder-filters :deep(.filter-chips) {
+  flex-basis: 100%;
+}
+</style>

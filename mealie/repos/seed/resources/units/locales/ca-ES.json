@@ -47,6 +47,18 @@
         "description": "",
         "abbreviation": "ml"
     },
+    "centiliter": {
+        "name": "centilitre",
+        "plural_name": "centilitres",
+        "description": "",
+        "abbreviation": "cl"
+    },
+    "deciliter": {
+        "name": "decilitre",
+        "plural_name": "decilitres",
+        "description": "",
+        "abbreviation": "dl"
+    },
     "liter": {
         "name": "litre/s",
         "plural_name": "litres",
@@ -141,6 +153,30 @@
     "sprig": {
         "name": "bri",
         "plural_name": "brins",
+        "description": "",
+        "abbreviation": ""
+    },
+    "slice": {
+        "name": "llesca",
+        "plural_name": "llesques",
+        "description": "",
+        "abbreviation": ""
+    },
+    "stalk": {
+        "name": "branca",
+        "plural_name": "branques",
+        "description": "",
+        "abbreviation": ""
+    },
+    "sheet": {
+        "name": "full",
+        "plural_name": "fulls",
+        "description": "",
+        "abbreviation": ""
+    },
+    "drop": {
+        "name": "gota",
+        "plural_name": "gotes",
         "description": "",
         "abbreviation": ""
     }

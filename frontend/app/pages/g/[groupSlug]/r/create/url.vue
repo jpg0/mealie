@@ -24,6 +24,10 @@
               {{ $t('recipe.scrape-recipe-have-raw-html-or-json-data') }}
               <router-link :to="htmlOrJsonImporterTarget" class="text-primary">{{ $t('recipe.scrape-recipe-you-can-import-from-raw-data-directly') }}</router-link>.
             </p>
+            <p v-if="aiEnabled">
+              {{ $t('recipe.scrape-recipe-have-ai-read-the-page') }}
+              <router-link :to="aiImporterTarget" class="text-primary">{{ $t('recipe.import-with-ai') }}</router-link>.
+            </p>
           </v-card-text>
           <v-text-field
             v-model="recipeUrl"
@@ -106,6 +110,10 @@
             {{ $t("recipe.scrape-recipe-website-being-blocked") }}
             <router-link :to="htmlOrJsonImporterTarget">{{ $t("recipe.scrape-recipe-try-importing-raw-html-instead") }}</router-link>
           </p>
+          <p v-if="aiEnabled">
+            {{ $t("recipe.scrape-recipe-have-ai-read-the-page") }}
+            <router-link :to="aiImporterTarget">{{ $t("recipe.import-with-ai") }}</router-link>.
+          </p>
           <br>
           <p>
             {{ $t("new-recipe.error-details") }}
@@ -148,6 +156,7 @@ import { useUserApi } from "~/composables/api";
 import { useGroupSelf } from "~/composables/use-groups";
 import { useTagStore } from "~/composables/store/use-tag-store";
 import { useNewRecipeOptions } from "~/composables/use-new-recipe-options";
+import { findHttpUrl } from "~/composables/use-utils";
 import { validators } from "~/composables/use-validators";
 import type { VForm } from "~/types/auto-forms";
 
@@ -178,6 +187,8 @@ const {
 
 const bulkImporterTarget = computed(() => `/g/${groupSlug.value}/r/create/bulk`);
 const htmlOrJsonImporterTarget = computed(() => `/g/${groupSlug.value}/r/create/html`);
+const aiImporterTarget = computed(() => `/g/${groupSlug.value}/r/create/ai`);
+const aiEnabled = computed(() => !!group.value?.aiProviderSettings?.aiEnabled);
 
 function handleResponse(response: AxiosResponse<string> | null, refreshTags = false) {
   if (response?.status !== 201) {
@@ -202,21 +213,15 @@ const recipeUrl = computed({
   get() {
     // Prefer the 'url' share field (recipe_import_url, populated by Chrome when
     // sharing a page URL). Fall back to the 'text' share field (recipe_import_text)
-    // for apps that share URLs as plain text, but only when the text value is
-    // actually a valid http/https URL — shared text can be arbitrary.
+    // for apps that share URLs as plain text. The text can also hold a title,
+    // so use the first http/https URL in it.
     const urlFromField = route.query.recipe_import_url as string | null;
     if (urlFromField) {
       return urlFromField;
     }
     const textFromField = route.query.recipe_import_text as string | null;
     if (textFromField) {
-      try {
-        const parsed = new URL(textFromField);
-        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-          return textFromField;
-        }
-      }
-      catch { /* not a URL, ignore */ }
+      return findHttpUrl(textFromField);
     }
     return null;
   },

@@ -1,14 +1,16 @@
 import { SSE } from "sse.js";
-import type { SSEvent } from "sse.js";
+import type { ReadyStateEvent, SSEvent } from "sse.js";
 import { BaseCRUDAPI } from "../../base/base-clients";
 import { route } from "../../base";
 import { CommentsApi } from "./recipe-comments";
 import { RecipeShareApi } from "./recipe-share";
 import type {
-  Recipe,
-  CreateRecipe,
+  RecipeOut,
+  RecipeDraft,
+  RecipeSummary,
+  RecipeCreate,
   RecipeAsset,
-  CreateRecipeByUrlBulk,
+  RecipeUrlBulkCreate,
   ParsedIngredient,
   UpdateImageResponse,
   RecipeLastMade,
@@ -41,9 +43,8 @@ const routes = {
   recipesCreateUrl: `${prefix}/recipes/create/url/stream`,
   recipesCreateUrlBulk: `${prefix}/recipes/create/url/bulk`,
   recipesCreateFromZip: `${prefix}/recipes/create/zip`,
-  recipesCreateFromImage: `${prefix}/recipes/create/image`,
+  recipesCreateWithAI: `${prefix}/recipes/create/ai/stream`,
   recipesCreateFromHtmlOrJson: `${prefix}/recipes/create/html-or-json/stream`,
-  recipesCategory: `${prefix}/recipes/category`,
   recipesParseIngredient: `${prefix}/parser/ingredient`,
   recipesParseIngredients: `${prefix}/parser/ingredients`,
   recipesTimelineEvent: `${prefix}/recipes/timeline/events`,
@@ -51,6 +52,8 @@ const routes = {
   recipesRecipeSlug: (recipe_slug: string) => `${prefix}/recipes/${recipe_slug}`,
   recipesRecipeSlugImage: (recipe_slug: string) => `${prefix}/recipes/${recipe_slug}/image`,
   recipesRecipeSlugAssets: (recipe_slug: string) => `${prefix}/recipes/${recipe_slug}/assets`,
+  recipesRecipeSlugAssetsUrl: (recipe_slug: string) => `${prefix}/recipes/${recipe_slug}/assets/url`,
+  recipesRecipeSlugExportsPdf: (recipe_slug: string) => `${prefix}/recipes/${recipe_slug}/exports/pdf`,
 
   recipesSlugComments: (slug: string) => `${prefix}/recipes/${slug}/comments`,
   recipesSlugCommentsId: (slug: string, id: number) => `${prefix}/recipes/${slug}/comments/${id}`,
@@ -71,16 +74,9 @@ export type RecipeSearchQuery = {
   households?: string[];
 
   categories?: string[];
-  requireAllCategories?: boolean;
-
   tags?: string[];
-  requireAllTags?: boolean;
-
   tools?: string[];
-  requireAllTools?: boolean;
-
   foods?: string[];
-  requireAllFoods?: boolean;
 
   page?: number;
   perPage?: number;
@@ -90,7 +86,8 @@ export type RecipeSearchQuery = {
   _searchSeed?: string;
 };
 
-export class RecipeAPI extends BaseCRUDAPI<CreateRecipe, Recipe, Recipe> {
+/** Creating a recipe responds with the new recipe's slug, not the recipe. */
+export class RecipeAPI extends BaseCRUDAPI<RecipeCreate, RecipeOut, RecipeDraft, RecipeSummary, string> {
   baseRoute: string = routes.recipesBase;
   itemRoute = routes.recipesRecipeSlug;
 
@@ -104,14 +101,12 @@ export class RecipeAPI extends BaseCRUDAPI<CreateRecipe, Recipe, Recipe> {
     this.share = new RecipeShareApi(requests);
   }
 
-  async search(rsq: RecipeSearchQuery) {
-    return await this.requests.get<PaginationData<Recipe>>(route(routes.recipesBase, rsq));
+  getPdfUrl(recipeSlug: string) {
+    return routes.recipesRecipeSlugExportsPdf(recipeSlug);
   }
 
-  async getAllByCategory(categories: string[]) {
-    return await this.requests.get<Recipe[]>(routes.recipesCategory, {
-      categories,
-    });
+  async search(rsq: RecipeSearchQuery) {
+    return await this.requests.get<PaginationData<RecipeSummary>>(route(routes.recipesBase, rsq));
   }
 
   async getSuggestions(q: RecipeSuggestionQuery, foods: string[] | null = null, tools: string[] | null = null) {
@@ -128,6 +123,12 @@ export class RecipeAPI extends BaseCRUDAPI<CreateRecipe, Recipe, Recipe> {
     formData.append("icon", payload.icon);
 
     return await this.requests.post<RecipeAsset>(routes.recipesRecipeSlugAssets(recipeSlug), formData);
+  }
+
+  /** Stores a remote image as an asset. The server does the download, since the browser can't
+   * read cross-origin image bytes from a drag. */
+  async createAssetFromUrl(recipeSlug: string, url: string) {
+    return await this.requests.post<RecipeAsset>(routes.recipesRecipeSlugAssetsUrl(recipeSlug), { url });
   }
 
   updateImage(slug: string, fileObject: File) {
@@ -147,22 +148,36 @@ export class RecipeAPI extends BaseCRUDAPI<CreateRecipe, Recipe, Recipe> {
   }
 
   async testCreateOneUrl(url: string, useOpenAI = false) {
-    return await this.requests.post<Recipe | null>(routes.recipesTestScrapeUrl, { url, useOpenAI });
+    return await this.requests.post<RecipeDraft | null>(routes.recipesTestScrapeUrl, { url, useOpenAI });
   }
 
-  private streamRecipeCreate(streamRoute: string, payload: object, onProgress?: (message: string) => void): Promise<RequestResponse<string>> {
+  private streamRecipeCreate(streamRoute: string, payload: object | FormData, onProgress?: (message: string) => void): Promise<RequestResponse<string>> {
     return new Promise((resolve) => {
       const { token } = useMealieAuth();
+      const { locale } = useGlobalI18n();
+      const isFormData = payload instanceof FormData;
 
       const sse = new SSE(streamRoute, {
         headers: {
-          "Content-Type": "application/json",
+          // the browser has to set the multipart Content-Type itself, so it includes the boundary
+          ...(isFormData ? {} : { "Content-Type": "application/json" }),
           ...(token.value ? { Authorization: `Bearer ${token.value}` } : {}),
+          "Accept-Language": locale.value,
         },
-        payload: JSON.stringify(payload),
+        payload: isFormData ? payload : JSON.stringify(payload),
         withCredentials: true,
         autoReconnect: false,
       });
+
+      let settled = false;
+      const settle = (result: RequestResponse<string>) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        sse.close();
+        resolve(result);
+      };
 
       if (onProgress) {
         sse.addEventListener(SSEDataEventStatus.Progress, (e: SSEvent) => {
@@ -173,18 +188,26 @@ export class RecipeAPI extends BaseCRUDAPI<CreateRecipe, Recipe, Recipe> {
 
       sse.addEventListener(SSEDataEventStatus.Done, (e: SSEvent) => {
         const { slug } = JSON.parse(e.data) as SSEDataEventDone;
-        sse.close();
-        resolve({ response: { status: 201, data: slug } as any, data: slug, error: null });
+        settle({ response: { status: 201, data: slug } as any, data: slug, error: null });
       });
 
       sse.addEventListener(SSEDataEventStatus.Error, (e: SSEvent) => {
+        let message: string | undefined;
         try {
-          const { message } = JSON.parse(e.data) as SSEDataEventMessage;
-          sse.close();
-          resolve({ response: null, data: null, error: new Error(message) });
+          ({ message } = JSON.parse(e.data) as SSEDataEventMessage);
         }
         catch {
-          // Not a backend error payload (e.g. XHR connection-close event); ignore
+          // Not a backend error payload (e.g. an XHR failure carrying the raw response body)
+        }
+        settle({ response: null, data: null, error: new Error(message || "Recipe creation failed") });
+      });
+
+      // The stream can also close without ever emitting a done/error event, e.g. when the
+      // request fails before the route handler runs. Settle here so callers always get a
+      // response instead of waiting on a promise that never resolves.
+      sse.addEventListener("readystatechange", (e: ReadyStateEvent) => {
+        if (e.readyState === SSE.CLOSED) {
+          settle({ response: null, data: null, error: new Error("Recipe creation failed") });
         }
       });
 
@@ -211,23 +234,45 @@ export class RecipeAPI extends BaseCRUDAPI<CreateRecipe, Recipe, Recipe> {
     return this.streamRecipeCreate(routes.recipesCreateUrl, { url, includeTags, includeCategories }, onProgress);
   }
 
-  async createManyByUrl(payload: CreateRecipeByUrlBulk) {
+  async createManyByUrl(payload: RecipeUrlBulkCreate) {
     return await this.requests.post<string>(routes.recipesCreateUrlBulk, payload);
   }
 
-  async createOneFromImages(fileObjects: (Blob | File)[], translateLanguage: string | null = null) {
+  async createOneWithAI(
+    payload: {
+      content?: string | null;
+      url?: string | null;
+      images?: (Blob | File)[];
+      documents?: File[];
+      translateLanguage?: string | null;
+      createNewOrganizers?: boolean;
+    },
+    onProgress?: (message: string) => void,
+  ): Promise<RequestResponse<string>> {
     const formData = new FormData();
 
-    fileObjects.forEach((file) => {
-      formData.append("images", file);
+    if (payload.content) {
+      formData.append("content", payload.content);
+    }
+    if (payload.url) {
+      formData.append("url", payload.url);
+    }
+    (payload.documents || []).forEach((document) => {
+      formData.append("documents", document, document.name);
     });
-
-    let apiRoute = routes.recipesCreateFromImage;
-    if (translateLanguage) {
-      apiRoute = `${apiRoute}?translateLanguage=${translateLanguage}`;
+    if (payload.translateLanguage) {
+      formData.append("translateLanguage", payload.translateLanguage);
+    }
+    if (payload.createNewOrganizers) {
+      formData.append("createNewOrganizers", "true");
     }
 
-    return await this.requests.post<string>(apiRoute, formData);
+    (payload.images || []).forEach((image, index) => {
+      // blobs from the cropper have no filename of their own, and the backend needs one
+      formData.append("images", image, image instanceof File ? image.name : `image-${index}.webp`);
+    });
+
+    return this.streamRecipeCreate(routes.recipesCreateWithAI, formData, onProgress);
   }
 
   async parseIngredients(parser: Parser, ingredients: Array<string>) {
@@ -240,16 +285,16 @@ export class RecipeAPI extends BaseCRUDAPI<CreateRecipe, Recipe, Recipe> {
     return await this.requests.post<ParsedIngredient>(routes.recipesParseIngredient, { parser, ingredient });
   }
 
-  async updateMany(payload: Recipe[]) {
-    return await this.requests.put<Recipe[]>(routes.recipesBase, payload);
+  async updateMany(payload: RecipeDraft[]) {
+    return await this.requests.put<RecipeOut[], RecipeDraft[]>(routes.recipesBase, payload);
   }
 
-  async patchMany(payload: Recipe[]) {
-    return await this.requests.patch<Recipe[]>(routes.recipesBase, payload);
+  async patchMany(payload: Partial<RecipeDraft>[]) {
+    return await this.requests.patch<RecipeOut[], Partial<RecipeDraft>[]>(routes.recipesBase, payload);
   }
 
-  async updateLastMade(recipeSlug: string, timestamp: string) {
-    return await this.requests.patch<Recipe, RecipeLastMade>(routes.recipesSlugLastMade(recipeSlug), { timestamp });
+  async updateLastMade(recipeSlug: string, timestamp: string | null) {
+    return await this.requests.patch<RecipeOut, RecipeLastMade>(routes.recipesSlugLastMade(recipeSlug), { timestamp });
   }
 
   async createTimelineEvent(payload: RecipeTimelineEventIn) {

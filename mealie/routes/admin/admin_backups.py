@@ -9,9 +9,9 @@ from mealie.core.root_logger import get_logger
 from mealie.core.security import create_file_token
 from mealie.pkgs.stats.fs_stats import pretty_size
 from mealie.routes._base import BaseAdminController, controller
+from mealie.routes._base.permissions import not_found
 from mealie.schema.admin.backup import AllBackups, BackupFile
 from mealie.schema.response.responses import ErrorResponse, FileTokenResponse, SuccessResponse
-from mealie.services.backups_v2.backup_v2 import BackupSchemaMismatch, BackupV2
 
 logger = get_logger()
 router = APIRouter(prefix="/backups")
@@ -43,6 +43,8 @@ class AdminBackupController(BaseAdminController):
 
     @router.post("", status_code=status.HTTP_201_CREATED, response_model=SuccessResponse)
     def create_one(self):
+        from mealie.services.backups_v2.backup_v2 import BackupV2
+
         backup = BackupV2()
 
         try:
@@ -59,7 +61,7 @@ class AdminBackupController(BaseAdminController):
         file = self._backup_path(file_name)
 
         if not file.exists():
-            raise HTTPException(status.HTTP_404_NOT_FOUND)
+            raise not_found()
 
         return FileTokenResponse.respond(create_file_token(file))
 
@@ -102,6 +104,8 @@ class AdminBackupController(BaseAdminController):
 
     @router.post("/{file_name}/restore", response_model=SuccessResponse)
     def import_one(self, file_name: str):
+        from mealie.services.backups_v2.backup_v2 import BackupSchemaMismatch, BackupV2
+
         backup = BackupV2()
 
         file = self._backup_path(file_name)

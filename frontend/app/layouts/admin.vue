@@ -5,7 +5,7 @@
     <AppHeader>
       <v-btn
         icon
-        @click.stop="sidebar = !sidebar"
+        @click.stop="toggleSidebar"
       >
         <v-icon> {{ $globals.icons.menu }}</v-icon>
       </v-btn>
@@ -37,13 +37,9 @@ import type { SidebarLinks } from "~/types/application-types";
 import { useGlobalI18n } from "~/composables/use-global-i18n";
 
 const i18n = useGlobalI18n();
-const display = useDisplay();
 const { $globals } = useNuxtApp();
 
-const sidebar = ref<boolean>(false);
-onMounted(() => {
-  sidebar.value = display.lgAndUp.value;
-});
+const { sidebar, toggleSidebar } = useSidebarState();
 
 const topLinks: SidebarLinks = [
   {
@@ -98,9 +94,9 @@ const developerLinks: SidebarLinks = [
     restricted: true,
     children: [
       {
-        icon: $globals.icons.robot,
-        to: "/admin/debug/openai",
-        title: i18n.t("admin.openai"),
+        icon: $globals.icons.autoFix,
+        to: "/admin/debug/ai-providers",
+        title: i18n.t("admin.ai-providers"),
         restricted: true,
       },
       {

@@ -1,10 +1,10 @@
 import { computed } from "vue";
-import type { Recipe } from "~/lib/api/types/recipe";
+import type { RecipeOut } from "~/lib/api/types/recipe";
 import type { HouseholdSummary } from "~/lib/api/types/household";
 import type { UserOut } from "~/lib/api/types/user";
 
 export function useRecipePermissions(
-  recipe: Recipe,
+  recipe: RecipeOut,
   recipeHousehold: Ref<HouseholdSummary | undefined>,
   user: UserOut | null,
 ) {
@@ -20,6 +20,9 @@ export function useRecipePermissions(
     // Check group and household
     if (user.groupId !== recipe.groupId) {
       return false;
+    }
+    if (user.admin) {
+      return true;
     }
     if (user.householdId !== recipe.householdId) {
       if (!recipeHousehold.value?.preferences) {

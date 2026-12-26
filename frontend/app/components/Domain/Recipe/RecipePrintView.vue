@@ -1,11 +1,10 @@
-<!-- eslint-disable vue/no-v-html -->
 <template>
   <div :class="dense ? 'wrapper' : 'wrapper pa-3'">
     <section>
       <v-container class="ma-0 pa-0">
         <v-row>
           <v-col
-            v-if="preferences.imagePosition && preferences.imagePosition != ImagePosition.hidden"
+            v-if="recipe.image && preferences.imagePosition && preferences.imagePosition != ImagePosition.hidden"
             :order="preferences.imagePosition == ImagePosition.left ? -1 : 1"
             cols="4"
             align-self="center"
@@ -34,8 +33,7 @@
                 <v-icon start>
                   {{ $globals.icons.potSteam }}
                 </v-icon>
-                <!-- eslint-disable-next-line vue/no-v-html -->
-                <span v-html="recipeYield" />
+                <SafeInlineHtml :html="recipeYield" />
               </div>
             </div>
             <v-row class="d-flex justify-start">
@@ -43,6 +41,9 @@
                 :prep-time="recipe.prepTime"
                 :total-time="recipe.totalTime"
                 :perform-time="recipe.performTime"
+                :prep-time-seconds="recipe.prepTimeSeconds"
+                :total-time-seconds="recipe.totalTimeSeconds"
+                :perform-time-seconds="recipe.performTimeSeconds"
                 small
                 color="white"
                 class="ml-4"
@@ -80,16 +81,21 @@
           class="ingredient-grid"
           :style="{ gridTemplateRows: `repeat(${Math.ceil(ingredientSection.ingredients.length / 2)}, min-content)` }"
         >
-          <template
+          <div
             v-for="(ingredient, ingredientIndex) in ingredientSection.ingredients"
             :key="`ingredient-${ingredientIndex}`"
+            class="ingredient-cell"
           >
-            <!-- eslint-disable-next-line vue/no-v-html -->
-            <p
-              class="ingredient-body"
-              v-html="parseText(ingredient)"
+            <p class="ingredient-body">
+              <SafeInlineHtml :html="parseText(ingredient)" />
+            </p>
+            <!-- paper has nothing to tap, so what the menu holds on screen is spelled out here -->
+            <SafeMarkdown
+              v-if="preferences.showSubstitutions && substitutionSummary(ingredient)"
+              class="substitution-body"
+              :source="$t('recipe.substitutions-with-value', { substitutions: substitutionSummary(ingredient) })"
             />
-          </template>
+          </div>
         </div>
       </div>
     </section>
@@ -130,6 +136,30 @@
               :source="step.text"
               class="recipe-step-body"
             />
+            <!-- Step Ingredients -->
+            <div
+              v-if="preferences.showLinkedIngredients && step.ingredientReferences && step.ingredientReferences.length > 0"
+              class="print-section"
+            >
+              <h6
+                class="ingredient-title mt-2 mb-0"
+              >
+                {{ $t("recipe.ingredients") }}
+              </h6>
+              <div
+                class="step-ingredient-grid"
+                :style="{ gridTemplateRows: `repeat(${Math.ceil(step.ingredientReferences.length / 2)}, min-content)` }"
+              >
+                <template
+                  v-for="(ingredient, ingredientIndex) in stepLinkedIngredients.get(`${sectionIndex}-${stepIndex}`) ?? []"
+                  :key="`ingredient-${ingredientIndex}`"
+                >
+                  <p class="ingredient-body">
+                    <SafeInlineHtml :html="parseText(ingredient)" />
+                  </p>
+                </template>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -162,6 +192,7 @@
     <div v-if="preferences.showNutrition">
       <v-card-title class="headline pl-0">
         {{ $t("recipe.nutrition") }}
+        <span class="nutrition-per-serving">({{ $t("recipe.per-serving") }})</span>
       </v-card-title>
 
       <section>
@@ -186,13 +217,11 @@
 </template>
 
 <script setup lang="ts">
-import DOMPurify from "dompurify";
 import RecipeTimeCard from "~/components/Domain/Recipe/RecipeTimeCard.vue";
 import { useStaticRoutes } from "~/composables/api";
-import type { Recipe, RecipeIngredient, RecipeStep } from "~/lib/api/types/recipe";
-import type { NoUndefinedField } from "~/lib/api/types/non-generated";
+import type { RecipeOut, RecipeIngredient, RecipeStep } from "~/lib/api/types/recipe";
 import { ImagePosition, useUserPrintPreferences } from "~/composables/use-users/preferences";
-import { useIngredientTextParser, useNutritionLabels } from "~/composables/recipes";
+import { ingredientSubstitutionSummary, useFoodPlurality, useIngredientTextParser, useNutritionLabels } from "~/composables/recipes";
 import { usePageState } from "~/composables/recipe-page/shared-state";
 import { useScaledAmount } from "~/composables/recipes/use-scaled-amount";
 
@@ -208,7 +237,7 @@ type InstructionSection = {
 };
 
 interface Props {
-  recipe: NoUndefinedField<Recipe>;
+  recipe: RecipeOut;
   scale?: number;
   dense?: boolean;
 }
@@ -223,12 +252,6 @@ const { recipeImage } = useStaticRoutes();
 const { imageKey } = usePageState(props.recipe.slug);
 const { labels } = useNutritionLabels();
 
-function sanitizeHTML(rawHtml: string) {
-  return DOMPurify.sanitize(rawHtml, {
-    USE_PROFILES: { html: true },
-    ALLOWED_TAGS: ["strong", "sup"],
-  });
-}
 const servingsDisplay = computed(() => {
   const { scaledAmountDisplay } = useScaledAmount(props.recipe.recipeYieldQuantity, props.scale);
   return scaledAmountDisplay || props.recipe.recipeYield
@@ -246,10 +269,10 @@ const yieldDisplay = computed(() => {
 
 const recipeYield = computed(() => {
   if (servingsDisplay.value && yieldDisplay.value) {
-    return sanitizeHTML(`${yieldDisplay.value}; ${servingsDisplay.value}`);
+    return `${yieldDisplay.value}; ${servingsDisplay.value}`;
   }
   else {
-    return sanitizeHTML(yieldDisplay.value || servingsDisplay.value);
+    return yieldDisplay.value || servingsDisplay.value;
   }
 });
 
@@ -362,10 +385,38 @@ const hasNotes = computed(() => {
   return props.recipe.notes && props.recipe.notes.length > 0;
 });
 
+// Precompute each step's linked ingredients so the template doesn't re-filter recipeIngredient on every render
+const stepLinkedIngredients = computed(() => {
+  const map = new Map<string, RecipeIngredient[]>();
+
+  instructionSections.value.forEach((section, sectionIndex) => {
+    section.instructions.forEach((step, stepIndex) => {
+      if (!step.ingredientReferences?.length) {
+        return;
+      }
+
+      const referenceIds = new Set(step.ingredientReferences.map(ref => ref.referenceId));
+      map.set(
+        `${sectionIndex}-${stepIndex}`,
+        props.recipe.recipeIngredient.filter(ing => ing.referenceId && referenceIds.has(ing.referenceId)),
+      );
+    });
+  });
+
+  return map;
+});
+
 const { parseIngredientText } = useIngredientTextParser();
 
 function parseText(ingredient: RecipeIngredient) {
   return parseIngredientText(ingredient, props.scale);
+}
+
+const { shouldPluralizeFood } = useFoodPlurality();
+
+// the substitutes inflect with the line they stand in for, the same as on screen
+function substitutionSummary(ingredient: RecipeIngredient) {
+  return ingredientSubstitutionSummary(ingredient, shouldPluralizeFood(ingredient, props.scale));
 }
 </script>
 
@@ -403,6 +454,13 @@ p {
   grid-gap: 0.5rem;
 }
 
+.step-ingredient-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: 1fr 1fr;
+  grid-gap: 0.2rem;
+}
+
 .ingredient-title,
 .instruction-title {
   grid-column: 1 / span 2;
@@ -416,6 +474,20 @@ p {
   font-size: 14px;
 }
 
+.ingredient-cell {
+  break-inside: avoid;
+}
+
+.substitution-body {
+  font-size: 12px;
+  line-height: 1.3;
+  opacity: 0.7;
+}
+
+.substitution-body :deep(p) {
+  margin: 0;
+}
+
 ul {
   padding-left: 1rem;
 }
@@ -423,6 +495,11 @@ ul {
 li {
   list-style-type: none;
   margin-bottom: 0.25rem;
+}
+
+.nutrition-per-serving {
+  font-size: 0.9rem;
+  font-weight: normal;
 }
 
 .nutrition-table {

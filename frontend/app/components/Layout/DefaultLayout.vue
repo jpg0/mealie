@@ -5,7 +5,7 @@
     <AppHeader>
       <v-btn
         icon
-        @click.stop="sidebar = !sidebar"
+        @click.stop="toggleSidebar"
       >
         <v-icon> {{ $globals.icons.menu }}</v-icon>
       </v-btn>
@@ -99,11 +99,10 @@ import type { SideBarLink } from "~/types/application-types";
 import { useGroupSelf } from "~/composables/use-groups";
 import { useCookbookPreferences } from "~/composables/use-users/preferences";
 import { useCookbookStore, usePublicCookbookStore } from "~/composables/store/use-cookbook-store";
-import type { ReadCookBook } from "~/lib/api/types/cookbook";
+import type { CookBookOut } from "~/lib/api/types/cookbook";
 
 const i18n = useI18n();
 const { $globals } = useNuxtApp();
-const display = useDisplay();
 const auth = useMealieAuth();
 const { isOwnGroup } = useLoggedInState();
 const { group } = useGroupSelf();
@@ -133,14 +132,11 @@ const cookbooks = computed(() => {
   return [];
 });
 
-const showImageImport = computed(() => group.value?.aiProviderSettings?.imageProviderEnabled);
+const showAIImport = computed(() => group.value?.aiProviderSettings?.aiEnabled);
 
-const sidebar = ref<boolean>(false);
-onMounted(() => {
-  sidebar.value = display.lgAndUp.value;
-});
+const { sidebar, toggleSidebar } = useSidebarState();
 
-function cookbookAsLink(cookbook: ReadCookBook): SideBarLink {
+function cookbookAsLink(cookbook: CookBookOut): SideBarLink {
   return {
     key: cookbook.slug || "",
     icon: $globals.icons.pages,
@@ -164,7 +160,7 @@ const cookbookLinks = computed<SideBarLink[]>(() => {
     const householdName = cookbook.household?.name || "";
     (acc[householdName] ||= []).push(cookbook);
     return acc;
-  }, {} as Record<string, ReadCookBook[]>);
+  }, {} as Record<string, CookBookOut[]>);
 
   Object.entries(cookbooksByHousehold).forEach(([householdName, cookbooks]) => {
     if (!cookbooks.length) {
@@ -205,12 +201,12 @@ const createLinks = computed(() => [
   },
   {
     insertDivider: false,
-    icon: $globals.icons.fileImage,
-    title: i18n.t("recipe.create-from-images"),
-    subtitle: i18n.t("recipe.create-recipe-from-images"),
-    to: `/g/${groupSlug.value}/r/create/image`,
+    icon: $globals.icons.autoFix,
+    title: i18n.t("recipe.import-with-ai"),
+    subtitle: i18n.t("recipe.import-with-ai-subtitle"),
+    to: `/g/${groupSlug.value}/r/create/ai`,
     restricted: true,
-    hide: !showImageImport.value,
+    hide: !showAIImport.value,
   },
   {
     insertDivider: true,

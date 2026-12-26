@@ -1,16 +1,17 @@
 from collections.abc import Iterable
 
 from pydantic import UUID4, BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, update
 
+from mealie.db.models.household.shopping_list import ShoppingListItem
 from mealie.db.models.recipe.ingredient import IngredientUnitModel
 from mealie.lang.providers import get_locale_context
-from mealie.schema.recipe.recipe_ingredient import IngredientUnit, StandardizedUnitType
+from mealie.schema.recipe.recipe_ingredient import IngredientUnitOut, StandardizedUnitType
 
 from .repository_generic import GroupRepositoryGeneric
 
 
-class RepositoryUnit(GroupRepositoryGeneric[IngredientUnit, IngredientUnitModel]):
+class RepositoryUnit(GroupRepositoryGeneric[IngredientUnitOut, IngredientUnitModel]):
     _standardized_unit_map: dict[str, str] | None = None
 
     @property
@@ -83,6 +84,12 @@ class RepositoryUnit(GroupRepositoryGeneric[IngredientUnit, IngredientUnitModel]
                 case "milliliter":
                     data["standard_quantity"] = 1
                     data["standard_unit"] = StandardizedUnitType.MILLILITER
+                case "centiliter":
+                    data["standard_quantity"] = 10
+                    data["standard_unit"] = StandardizedUnitType.MILLILITER
+                case "deciliter":
+                    data["standard_quantity"] = 100
+                    data["standard_unit"] = StandardizedUnitType.MILLILITER
                 case "liter":
                     data["standard_quantity"] = 1
                     data["standard_unit"] = StandardizedUnitType.LITER
@@ -106,19 +113,26 @@ class RepositoryUnit(GroupRepositoryGeneric[IngredientUnit, IngredientUnitModel]
 
         return data
 
-    def create(self, data: IngredientUnit | dict) -> IngredientUnit:
+    def create(self, data: BaseModel | dict) -> IngredientUnitOut:
         data = self._add_standardized_unit(data)
         return super().create(data)
 
-    def create_many(self, data: Iterable[IngredientUnit | dict]) -> list[IngredientUnit]:
+    def create_many(self, data: Iterable[BaseModel | dict]) -> list[IngredientUnitOut]:
         data = [self._add_standardized_unit(i) for i in data]
         return super().create_many(data)
 
-    def merge(self, from_unit: UUID4, to_unit: UUID4) -> IngredientUnit | None:
+    def merge(self, from_unit: UUID4, to_unit: UUID4) -> IngredientUnitOut | None:
         from_model = self._get_unit(from_unit)
         to_model = self._get_unit(to_unit)
 
         to_model.ingredients += from_model.ingredients
+
+        # Shopping list items reference the unit directly rather than through the ingredients
+        # relationship, so they have to be repointed explicitly. Without this the delete below
+        # either violates a foreign key constraint or leaves the item pointing at a missing unit.
+        self.session.execute(
+            update(ShoppingListItem).where(ShoppingListItem.unit_id == from_unit).values(unit_id=to_unit)
+        )
 
         try:
             self.session.delete(from_model)

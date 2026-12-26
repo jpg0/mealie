@@ -1,4 +1,4 @@
-import { useLocalStorage, useSessionStorage } from "@vueuse/core";
+import { useLocalStorage } from "@vueuse/core";
 import { ActivityKey } from "~/lib/api/types/activity";
 import type { RegisteredParser, TimelineEventType } from "~/lib/api/types/recipe";
 import type { QueryFilterJSON } from "~/lib/api/types/non-generated";
@@ -6,8 +6,10 @@ import type { QueryFilterJSON } from "~/lib/api/types/non-generated";
 export interface UserPrintPreferences {
   imagePosition: string;
   showDescription: boolean;
+  showLinkedIngredients: boolean;
   showNotes: boolean;
   showNutrition: boolean;
+  showSubstitutions: boolean;
   expandChildRecipes: boolean;
 }
 
@@ -21,9 +23,16 @@ export enum ImagePosition {
   right = "right",
 }
 
+export type MealPlanViewMode = "weeks" | "days";
+
 export interface UserMealPlanPreferences {
+  /** "days" shows an arbitrary range of days and leaves out meals planned for a whole week */
+  mode: MealPlanViewMode;
   numberOfDaysPast: number;
   numberOfDays: number;
+  numberOfWeeksPast: number;
+  /** Includes the current week */
+  numberOfWeeks: number;
 }
 
 export interface UserRecipePreferences {
@@ -45,6 +54,7 @@ export interface UserTimelinePreferences {
 
 export interface UserParsingPreferences {
   parser: RegisteredParser;
+  dontShowInfoPage: boolean;
 }
 
 export interface UserCookbooksPreferences {
@@ -60,6 +70,7 @@ export interface UserRecipeFinderPreferences {
   maxMissingTools: number;
   includeFoodsOnHand: boolean;
   includeToolsOnHand: boolean;
+  includeSubstitutions: boolean;
 }
 
 export interface UserRecipeCreatePreferences {
@@ -67,6 +78,8 @@ export interface UserRecipeCreatePreferences {
   importCategories: boolean;
   stayInEditMode: boolean;
   parseRecipe: boolean;
+  translateRecipe: boolean;
+  createNewOrganizers: boolean;
 }
 
 export interface UserActivityPreferences {
@@ -81,8 +94,11 @@ export function useUserMealPlanPreferences(): Ref<UserMealPlanPreferences> {
   const fromStorage = useLocalStorage(
     "meal-planner-preferences",
     {
+      mode: "weeks" as MealPlanViewMode,
       numberOfDaysPast: 0,
       numberOfDays: 7,
+      numberOfWeeksPast: 0,
+      numberOfWeeks: 1,
     },
     { mergeDefaults: true },
   );
@@ -96,8 +112,10 @@ export function useUserPrintPreferences(): Ref<UserPrintPreferences> {
     {
       imagePosition: "left" as ImagePosition,
       showDescription: true,
+      showLinkedIngredients: false,
       showNotes: true,
       showNutrition: false,
+      showSubstitutions: true,
       expandChildRecipes: false,
     },
     { mergeDefaults: true },
@@ -136,8 +154,8 @@ export function useUserActivityPreferences(): Ref<UserActivityPreferences> {
   return fromStorage;
 }
 
-export function useUserSearchQuerySession(): Ref<UserSearchQuery> {
-  const fromStorage = useSessionStorage(
+export function useUserSearchQuery(): Ref<UserSearchQuery> {
+  const fromStorage = useLocalStorage(
     "search-query",
     {
       recipe: "",
@@ -173,11 +191,17 @@ export function useTimelinePreferences(): Ref<UserTimelinePreferences> {
   return fromStorage;
 }
 
-export function useParsingPreferences(): Ref<UserParsingPreferences> {
+/**
+ * @param defaultParser used only when no preference has been stored yet. Callers that know the
+ * user's locale can pass a parser better suited to it, since the natural language parser is
+ * trained on English recipes.
+ */
+export function useParsingPreferences(defaultParser: RegisteredParser = "nlp" as RegisteredParser): Ref<UserParsingPreferences> {
   const fromStorage = useLocalStorage(
     "parsing-preferences",
     {
-      parser: "nlp" as RegisteredParser,
+      parser: defaultParser,
+      dontShowInfoPage: false,
     },
     { mergeDefaults: true },
   );
@@ -209,6 +233,7 @@ export function useRecipeFinderPreferences(): Ref<UserRecipeFinderPreferences> {
       maxMissingTools: 20,
       includeFoodsOnHand: true,
       includeToolsOnHand: true,
+      includeSubstitutions: true,
     },
     { mergeDefaults: true },
   );
@@ -224,6 +249,8 @@ export function useRecipeCreatePreferences(): Ref<UserRecipeCreatePreferences> {
       importCategories: false,
       stayInEditMode: false,
       parseRecipe: true,
+      translateRecipe: false,
+      createNewOrganizers: false,
     },
     { mergeDefaults: true },
   );

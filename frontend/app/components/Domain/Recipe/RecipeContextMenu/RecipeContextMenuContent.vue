@@ -3,6 +3,7 @@
   <RecipeDialogPrintPreferences v-model="printPreferencesDialog" :recipe="recipeRef" />
   <BaseDialog
     v-model="recipeDeleteDialog"
+    bottom-sheet
     :title="$t('recipe.delete-recipe')"
     color="error"
     :icon="$globals.icons.alertCircle"
@@ -20,6 +21,7 @@
   </BaseDialog>
   <BaseDialog
     v-model="recipeDuplicateDialog"
+    bottom-sheet
     :title="$t('recipe.duplicate')"
     color="primary"
     :icon="$globals.icons.duplicate"
@@ -35,39 +37,13 @@
       />
     </v-card-text>
   </BaseDialog>
-  <BaseDialog
-    v-model="mealplannerDialog"
-    :title="$t('recipe.add-recipe-to-mealplan')"
-    color="primary"
-    :icon="$globals.icons.calendar"
-    can-confirm
-    @confirm="addRecipeToPlan()"
-  >
-    <v-card-text>
-      <v-date-picker
-        v-model="newMealdate"
-        class="mx-auto mb-3"
-        hide-header
-        show-adjacent-months
-        color="primary"
-        :first-day-of-week="firstDayOfWeek"
-        :local="$i18n.locale"
-      />
-      <v-select
-        v-model="newMealType"
-        :return-object="false"
-        :items="planTypeOptions"
-        :label="$t('recipe.entry-type')"
-        item-title="text"
-        item-value="value"
-      />
-    </v-card-text>
-  </BaseDialog>
+  <MealPlanAddRecipeDialog v-model="mealplannerDialog" :recipe-id="recipeId" :recipe-scale="recipeScale" />
   <RecipeDialogAddToShoppingList
     v-if="shoppingLists && recipeRefWithScale"
     v-model="shoppingListDialog"
     :recipes="[recipeRefWithScale]"
     :shopping-lists="shoppingLists"
+    @list-created="addShoppingList"
   />
 
   <v-list density="compact">
@@ -100,24 +76,27 @@
 </template>
 
 <script setup lang="ts">
+import { useClipboard, useShare } from "@vueuse/core";
 import RecipeDialogAddToShoppingList from "~/components/Domain/Recipe/RecipeDialogAddToShoppingList.vue";
 import RecipeDialogPrintPreferences from "~/components/Domain/Recipe/RecipeDialogPrintPreferences.vue";
 import RecipeDialogShare from "~/components/Domain/Recipe/RecipeDialogShare.vue";
-import { useLoggedInState } from "~/composables/use-logged-in-state";
 import { useUserApi } from "~/composables/api";
-import { useGroupRecipeActions } from "~/composables/use-group-recipe-actions";
-import { useHouseholdSelf } from "~/composables/use-households";
-import { alert } from "~/composables/use-toast";
-import { usePlanTypeOptions } from "~/composables/use-group-mealplan";
-import type { Recipe } from "~/lib/api/types/recipe";
-import type { GroupRecipeActionOut, ShoppingListSummary } from "~/lib/api/types/household";
-import type { PlanEntryType } from "~/lib/api/types/meal-plan";
 import { useDownloader } from "~/composables/api/use-downloader";
+import { useAddToShoppingListDialog } from "~/composables/shopping-list-page/use-add-to-shopping-list-dialog";
+import { useGroupRecipeActions } from "~/composables/use-group-recipe-actions";
+import { useGroupSelf } from "~/composables/use-groups";
+import { useHouseholdSelf } from "~/composables/use-households";
+import { useLoggedInState } from "~/composables/use-logged-in-state";
+import { alert, loader } from "~/composables/use-toast";
+import type { GroupRecipeActionOut, HouseholdSummary } from "~/lib/api/types/household";
+import type { RecipeOut } from "~/lib/api/types/recipe";
+import { isRecipeFullyPublic } from "~/lib/recipe/recipe-visibility";
 
 export interface ContextMenuIncludes {
   delete: boolean;
   edit: boolean;
   download: boolean;
+  downloadPdf: boolean;
   duplicate: boolean;
   mealplanner: boolean;
   shoppingList: boolean;
@@ -145,7 +124,7 @@ interface Props {
   slug: string;
   menuIcon?: string | null;
   name: string;
-  recipe?: Recipe;
+  recipe?: RecipeOut;
   recipeId: string;
   recipeScale?: number;
 }
@@ -154,6 +133,7 @@ const props = withDefaults(defineProps<Props>(), {
     delete: true,
     edit: true,
     download: true,
+    downloadPdf: true,
     duplicate: false,
     mealplanner: true,
     shoppingList: true,
@@ -176,42 +156,56 @@ const emit = defineEmits<{
   [key: string]: any;
   deleted: [slug: string];
   print: [];
+  mealplanEdit: [];
+  mealplanRemove: [];
 }>();
 
 const api = useUserApi();
+const { open: shoppingListDialog, shoppingLists, getShoppingLists, addShoppingList } = useAddToShoppingListDialog();
 
 const printPreferencesDialog = ref(false);
 const shareDialog = ref(false);
 const recipeDeleteDialog = ref(false);
 const mealplannerDialog = ref(false);
-const shoppingListDialog = ref(false);
 const recipeDuplicateDialog = ref(false);
 const recipeName = ref(props.name);
 const loading = ref(false);
 const menuItems = ref<ContextMenuItem[]>([]);
-const newMealdate = ref(new Date());
-const newMealType = ref<PlanEntryType>("dinner");
-
-const newMealdateString = computed(() => {
-  // Format the date to YYYY-MM-DD in the same timezone as newMealdate
-  const year = newMealdate.value.getFullYear();
-  const month = String(newMealdate.value.getMonth() + 1).padStart(2, "0");
-  const day = String(newMealdate.value.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-});
 
 const i18n = useI18n();
 const auth = useMealieAuth();
 const { $globals } = useNuxtApp();
+const { group, actions: groupActions } = useGroupSelf();
 const { household } = useHouseholdSelf();
 const { isOwnGroup } = useLoggedInState();
 
 const route = useRoute();
-const groupSlug = computed(() => route.params.groupSlug || auth.user.value?.groupSlug || "");
+const groupSlug = computed(() => route.params.groupSlug as string || auth.user.value?.groupSlug || "");
 
-const firstDayOfWeek = computed(() => {
-  return household.value?.preferences?.firstDayOfWeek || 0;
-});
+const { share, isSupported: shareIsSupported } = useShare();
+const { copy, copied, isSupported: clipboardIsSupported } = useClipboard({ legacy: true });
+
+function getPlainRecipeLink() {
+  return `${window.location.origin}/g/${groupSlug.value}/r/${props.slug}`;
+}
+
+async function sharePlainLink() {
+  if (shareIsSupported.value) {
+    await share({
+      title: props.name,
+      url: getPlainRecipeLink(),
+    });
+    return;
+  }
+  if (!clipboardIsSupported.value) {
+    alert.error(i18n.t("general.clipboard-not-supported") as string);
+    return;
+  }
+  await copy(getPlainRecipeLink());
+  alert[copied.value ? "success" : "error"](
+    i18n.t(copied.value ? "recipe-share.recipe-link-copied-message" : "general.clipboard-copy-failure") as string,
+  );
+}
 
 // ===========================================================================
 // Context Menu Setup
@@ -236,6 +230,13 @@ const defaultItems: { [key: string]: ContextMenuItem } = {
     icon: $globals.icons.download,
     color: undefined,
     event: "download",
+    isPublic: false,
+  },
+  downloadPdf: {
+    title: i18n.t("recipe.download-pdf"),
+    icon: $globals.icons.filePDF,
+    color: undefined,
+    event: "downloadPdf",
     isPublic: false,
   },
   duplicate: {
@@ -288,10 +289,35 @@ menuItems.value = [...menuItems.value, ...props.leadingItems, ...props.appendIte
 // ===========================================================================
 // Context Menu Event Handler
 
-const shoppingLists = ref<ShoppingListSummary[]>();
-const recipeRef = ref<Recipe | undefined>(props.recipe);
+const recipeRef = ref<RecipeOut | undefined>(props.recipe);
 const recipeRefWithScale = computed(() =>
   recipeRef.value ? { scale: props.recipeScale, ...recipeRef.value } : undefined,
+);
+// the recipe may belong to another household in our group, so we can't reuse the current user's
+const recipeHousehold = ref<HouseholdSummary | undefined>();
+
+async function refreshRecipeHousehold() {
+  const householdId = recipeRef.value?.householdId;
+  if (!householdId || !isOwnGroup.value) {
+    recipeHousehold.value = undefined;
+    return;
+  }
+  if (householdId === recipeHousehold.value?.id) {
+    return;
+  }
+  if (householdId === household.value?.id) {
+    recipeHousehold.value = household.value;
+    return;
+  }
+
+  const { data } = await api.households.getOne(householdId);
+  recipeHousehold.value = data || undefined;
+}
+
+watch(() => recipeRef.value?.householdId, refreshRecipeHousehold, { immediate: true });
+
+const isFullyPublic = computed(() =>
+  isRecipeFullyPublic(recipeRef.value, group.value, recipeHousehold.value),
 );
 const isAdminAndNotOwner = computed(() => {
   return (
@@ -315,13 +341,6 @@ for (const [key, value] of Object.entries(props.useItems)) {
   const item = defaultItems[key];
   if (item && (item.isPublic || isOwnGroup.value)) {
     menuItems.value.push(item);
-  }
-}
-
-async function getShoppingLists() {
-  const { data } = await api.shopping.lists.getAll(1, -1, { orderBy: "name", orderDirection: "asc" });
-  if (data) {
-    shoppingLists.value = data.items ?? [];
   }
 }
 
@@ -370,20 +389,14 @@ async function handleDownloadEvent() {
   download(api.recipes.share.getZipRedirectUrl(shareToken.id), `${props.slug}.zip`);
 }
 
-async function addRecipeToPlan() {
-  const { response } = await api.mealplans.createOne({
-    date: newMealdateString.value,
-    entryType: newMealType.value,
-    title: "",
-    text: "",
-    recipeId: props.recipeId,
-  });
-
-  if (response?.status === 201) {
-    alert.success(i18n.t("recipe.recipe-added-to-mealplan") as string);
+async function handleDownloadPdfEvent() {
+  // The menu closes on click, so a toast is the only place left to show that a PDF is coming.
+  loader.info(i18n.t("recipe.preparing-pdf"));
+  try {
+    await download(api.recipes.getPdfUrl(props.slug), `${props.slug}.pdf`);
   }
-  else {
-    alert.error(i18n.t("recipe.failed-to-add-recipe-to-mealplan") as string);
+  finally {
+    loader.close();
   }
 }
 
@@ -402,6 +415,7 @@ const eventHandlers: { [key: string]: () => void | Promise<any> } = {
   },
   edit: () => router.push(`/g/${groupSlug.value}/r/${props.slug}` + "?edit=true"),
   download: handleDownloadEvent,
+  downloadPdf: handleDownloadPdfEvent,
   duplicate: () => {
     recipeDuplicateDialog.value = true;
   },
@@ -424,8 +438,23 @@ const eventHandlers: { [key: string]: () => void | Promise<any> } = {
       shoppingListDialog.value = true;
     });
   },
-  share: () => {
-    shareDialog.value = true;
+  share: async () => {
+    // resolve everything the visibility check needs, so we don't fall back to a
+    // share token just because the recipe/group/household hadn't loaded yet
+    if (!recipeRef.value) {
+      await refreshRecipe();
+    }
+    if (!group.value) {
+      await groupActions.refresh();
+    }
+    await refreshRecipeHousehold();
+
+    if (isFullyPublic.value) {
+      await sharePlainLink();
+    }
+    else {
+      shareDialog.value = true;
+    }
   },
 };
 
@@ -442,6 +471,5 @@ function contextMenuEventHandler(eventKey: string) {
   loading.value = false;
 }
 
-const planTypeOptions = usePlanTypeOptions();
 const recipeActions = groupRecipeActionsStore.recipeActions;
 </script>

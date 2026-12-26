@@ -2,6 +2,7 @@
   <v-container fluid>
     <BaseDialog
       v-model="state.createDialog"
+      bottom-sheet
       :title="$t('group.create-group')"
       :icon="$globals.icons.group"
       can-submit
@@ -19,6 +20,7 @@
 
     <BaseDialog
       v-model="state.confirmDialog"
+      bottom-sheet
       :title="$t('general.confirm')"
       :icon="$globals.icons.alertCircle"
       color="error"
@@ -97,7 +99,7 @@
 import { fieldTypes } from "~/composables/forms";
 import { useGroups } from "~/composables/use-groups";
 import { validators } from "~/composables/use-validators";
-import type { GroupInDB } from "~/lib/api/types/user";
+import type { GroupOut } from "~/lib/api/types/user";
 
 definePageMeta({
   layout: "admin",
@@ -154,7 +156,7 @@ function openDialog() {
   state.createGroupForm.data.name = "";
 }
 
-function handleRowClick(item: GroupInDB) {
+function handleRowClick(item: GroupOut) {
   navigateTo(`/admin/manage/groups/${item.id}`);
 }
 </script>

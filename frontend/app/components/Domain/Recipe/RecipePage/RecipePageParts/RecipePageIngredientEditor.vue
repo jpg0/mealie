@@ -4,9 +4,29 @@
       <h2 class="mb-4 text-h5 font-weight-medium opacity-80">
         {{ $t("recipe.ingredients") }}
       </h2>
-      <BannerWarning v-if="!hasFoodOrUnit">
-        {{ $t("recipe.ingredients-not-parsed-description", { parse: $t('recipe.parse') }) }}
-      </BannerWarning>
+      <v-alert
+        v-if="recipe.recipeIngredient.length > 0 && !hasFoodOrUnit"
+        border="start"
+        color="info"
+        :icon="$globals.icons.information"
+        variant="tonal"
+      >
+        <div>
+          {{ $t('recipe.ingredients-not-parsed-description', { parse: $t('recipe.parse') }) }}
+        </div>
+        <div class="d-flex flex-wrap justify-end mt-3">
+          <BaseButton
+            class="mb-1"
+            color="info"
+            @click="toggleIsParsing(true)"
+          >
+            <template #icon>
+              {{ $globals.icons.foods }}
+            </template>
+            {{ $t('recipe.parse') }}
+          </BaseButton>
+        </div>
+      </v-alert>
     </div>
     <VueDraggable
       v-if="recipe.recipeIngredient.length > 0"
@@ -23,22 +43,18 @@
       @start="drag = true"
       @end="drag = false"
     >
-      <TransitionGroup
-        type="transition"
-      >
-        <RecipeIngredientEditor
-          v-for="(ingredient, index) in recipe.recipeIngredient"
-          :key="ingredient.referenceId"
-          v-model="recipe.recipeIngredient[index]"
-          :is-recipe="ingredientIsRecipe(ingredient)"
-          enable-drag-handle
-          enable-context-menu
-          class="list-group-item"
-          @delete="recipe.recipeIngredient.splice(index, 1)"
-          @insert-above="insertNewIngredient(index)"
-          @insert-below="insertNewIngredient(index + 1)"
-        />
-      </TransitionGroup>
+      <RecipeIngredientEditor
+        v-for="(ingredient, index) in recipe.recipeIngredient"
+        :key="ingredient.referenceId"
+        v-model="recipe.recipeIngredient[index]"
+        :is-recipe="ingredientIsRecipe(ingredient)"
+        :autofocus="ingredient.referenceId === autofocusIngredientId"
+        enable-drag-handle
+        enable-context-menu
+        @delete="recipe.recipeIngredient.splice(index, 1)"
+        @insert-above="insertNewIngredient(index)"
+        @insert-below="insertNewIngredient(index + 1)"
+      />
     </VueDraggable>
     <v-skeleton-loader
       v-else
@@ -47,28 +63,6 @@
       type="list-item"
     />
     <div class="d-flex flex-wrap justify-center justify-sm-end mt-3">
-      <v-tooltip
-        location="top"
-        color="accent"
-      >
-        <template #activator="{ props }">
-          <span>
-            <BaseButton
-              class="mb-1"
-              :disabled="hasFoodOrUnit"
-              color="accent"
-              v-bind="props"
-              @click="toggleIsParsing(true)"
-            >
-              <template #icon>
-                {{ $globals.icons.foods }}
-              </template>
-              {{ $t('recipe.parse') }}
-            </BaseButton>
-          </span>
-        </template>
-        <span>{{ parserToolTip }}</span>
-      </v-tooltip>
       <RecipeDialogBulkAdd
         ref="domBulkAddDialog"
         class="mx-1 mb-1"
@@ -129,18 +123,18 @@
 
 <script setup lang="ts">
 import { VueDraggable } from "vue-draggable-plus";
-import type { NoUndefinedField } from "~/lib/api/types/non-generated";
-import type { Recipe, RecipeIngredient } from "~/lib/api/types/recipe";
+import type { RecipeOut, RecipeIngredient } from "~/lib/api/types/recipe";
 import RecipeIngredientEditor from "~/components/Domain/Recipe/RecipeIngredientEditor.vue";
 import RecipeDialogBulkAdd from "~/components/Domain/Recipe/RecipeDialogBulkAdd.vue";
 import { usePageState } from "~/composables/recipe-page/shared-state";
 import { uuid4 } from "~/composables/use-utils";
 
-const recipe = defineModel<NoUndefinedField<Recipe>>({ required: true });
+const recipe = defineModel<RecipeOut>({ required: true });
 const ingredientsWithRecipe = new Map<string, boolean>();
-const i18n = useI18n();
 
 const drag = ref(false);
+// a row added one at a time takes focus so the user can type straight into it
+const autofocusIngredientId = ref<string | null>(null);
 const domBulkAddDialog = ref<InstanceType<typeof RecipeDialogBulkAdd> | null>(null);
 const { toggleIsParsing } = usePageState(recipe.value.slug);
 
@@ -156,13 +150,6 @@ const hasFoodOrUnit = computed(() => {
     }
   }
   return false;
-});
-
-const parserToolTip = computed(() => {
-  if (hasFoodOrUnit.value) {
-    return i18n.t("recipe.recipes-with-units-or-foods-defined-cannot-be-parsed");
-  }
-  return i18n.t("recipe.parse-ingredients");
 });
 
 function showBulkAdd() {
@@ -195,18 +182,17 @@ function addIngredient(ingredients: Array<string> | null = null) {
     });
 
     if (newIngredients) {
-      // @ts-expect-error - prop can be null-type by NoUndefinedField type forces it to be set
       recipe.value.recipeIngredient.push(...newIngredients);
     }
   }
   else {
+    const referenceId = uuid4();
+    autofocusIngredientId.value = referenceId;
     recipe.value.recipeIngredient.push({
-      referenceId: uuid4(),
+      referenceId,
       title: "",
       note: "",
-      // @ts-expect-error - prop can be null-type by NoUndefinedField type forces it to be set
       unit: undefined,
-      // @ts-expect-error - prop can be null-type by NoUndefinedField type forces it to be set
       food: undefined,
       quantity: 0,
     });
@@ -230,18 +216,16 @@ function addRecipe(recipes: Array<string> | null = null) {
     });
 
     if (newRecipes) {
-      // @ts-expect-error - prop can be null-type by NoUndefinedField type forces it to be set
       recipe.value.recipeIngredient.push(...newRecipes);
     }
   }
   else {
+    autofocusIngredientId.value = refId;
     recipe.value.recipeIngredient.push({
       referenceId: refId,
       title: "",
       note: "",
-      // @ts-expect-error - prop can be null-type by NoUndefinedField type forces it to be set
       unit: undefined,
-      // @ts-expect-error - prop can be null-type by NoUndefinedField type forces it to be set
       referencedRecipe: undefined,
       quantity: 1,
     });
@@ -249,13 +233,13 @@ function addRecipe(recipes: Array<string> | null = null) {
 }
 
 function insertNewIngredient(dest: number) {
+  const referenceId = uuid4();
+  autofocusIngredientId.value = referenceId;
   recipe.value.recipeIngredient.splice(dest, 0, {
-    referenceId: uuid4(),
+    referenceId,
     title: "",
     note: "",
-    // @ts-expect-error - prop can be null-type by NoUndefinedField type forces it to be set
     unit: undefined,
-    // @ts-expect-error - prop can be null-type by NoUndefinedField type forces it to be set
     food: undefined,
     quantity: 0,
   });

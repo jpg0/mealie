@@ -66,14 +66,10 @@
   </v-autocomplete>
 </template>
 
-<script setup lang="ts">
-import type { IngredientFood, RecipeCategory, RecipeTag, RecipeTool } from "~/lib/api/types/recipe";
+<script setup lang="ts" generic="T extends { id: string; name: string }">
 import { Organizer, type RecipeOrganizer } from "~/lib/api/types/non-generated";
-import type { HouseholdSummary } from "~/lib/api/types/household";
-import { useCategoryStore, useFoodStore, useHouseholdStore, useTagStore, useToolStore } from "~/composables/store";
-import { useUserStore } from "~/composables/store/use-user-store";
+import { useOrganizerStores } from "~/composables/store";
 import { normalizeFilter } from "~/composables/use-utils";
-import type { UserSummary } from "~/lib/api/types/user";
 
 interface Props {
   selectorType: RecipeOrganizer;
@@ -92,14 +88,7 @@ const props = withDefaults(defineProps<Props>(), {
   variant: "outlined",
 });
 
-const selected = defineModel<(
-  | HouseholdSummary
-  | RecipeTag
-  | RecipeCategory
-  | RecipeTool
-  | IngredientFood
-  | UserSummary
-)[] | undefined>({ required: true });
+const selected = defineModel<T[] | undefined>({ required: true });
 
 onMounted(() => {
   if (selected.value === undefined) {
@@ -124,6 +113,8 @@ const label = computed(() => {
       return i18n.t("tool.tools");
     case Organizer.Food:
       return i18n.t("general.foods");
+    case Organizer.Label:
+      return i18n.t("data-pages.foods.food-label");
     case Organizer.Household:
       return i18n.t("household.households");
     case Organizer.User:
@@ -147,6 +138,8 @@ const icon = computed(() => {
       return $globals.icons.tools;
     case Organizer.Food:
       return $globals.icons.foods;
+    case Organizer.Label:
+      return $globals.icons.tags;
     case Organizer.Household:
       return $globals.icons.household;
     case Organizer.User:
@@ -165,19 +158,9 @@ const itemTitle = computed(() =>
 // ===========================================================================
 // Store & Items Setup
 
-const storeMap = {
-  [Organizer.Category]: useCategoryStore(),
-  [Organizer.Tag]: useTagStore(),
-  [Organizer.Tool]: useToolStore(),
-  [Organizer.Food]: useFoodStore(),
-  [Organizer.Household]: useHouseholdStore(),
-  [Organizer.User]: useUserStore(),
-};
+const organizerStore = useOrganizerStores([props.selectorType as Organizer])[props.selectorType as Organizer];
 
-const activeStore = computed(() => {
-  const { store } = storeMap[props.selectorType];
-  return store.value;
-});
+const activeStore = computed(() => organizerStore?.store.value ?? []);
 
 const items = computed<any[]>(() => {
   const list = (activeStore.value as unknown as any[]) ?? [];
@@ -218,9 +201,7 @@ async function createItem() {
     return;
   }
 
-  const actions = storeMap[props.selectorType].actions;
-  // @ts-expect-error different organizer types have different required fields
-  const newItem = await actions.createOne({ name: searchInput.value });
+  const newItem = await organizerStore?.actions.createOne?.({ name: searchInput.value });
   if (newItem) {
     appendCreated(newItem);
   }

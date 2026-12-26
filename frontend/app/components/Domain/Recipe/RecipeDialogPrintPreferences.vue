@@ -78,6 +78,27 @@
               />
             </v-row>
           </v-col>
+          <v-col
+            cols="auto"
+            align-self="start"
+          >
+            <v-row no-gutters>
+              <v-switch
+                v-model="preferences.showLinkedIngredients"
+                hide-details
+                color="primary"
+                :label="$t('recipe.linked-ingredients')"
+              />
+            </v-row>
+            <v-row no-gutters>
+              <v-switch
+                v-model="preferences.showSubstitutions"
+                hide-details
+                color="primary"
+                :label="$t('recipe.substitutions')"
+              />
+            </v-row>
+          </v-col>
         </v-row>
       </v-container>
       <v-card
@@ -94,13 +115,12 @@
 </template>
 
 <script setup lang="ts">
-import type { Recipe } from "~/lib/api/types/recipe";
+import type { RecipeOut } from "~/lib/api/types/recipe";
 import { ImagePosition, useUserPrintPreferences } from "~/composables/use-users/preferences";
 import RecipePrintView from "~/components/Domain/Recipe/RecipePrintView.vue";
-import type { NoUndefinedField } from "~/lib/api/types/non-generated";
 
 interface Props {
-  recipe?: NoUndefinedField<Recipe>;
+  recipe?: RecipeOut;
 }
 withDefaults(defineProps<Props>(), {
   recipe: undefined,

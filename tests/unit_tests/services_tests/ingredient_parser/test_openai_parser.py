@@ -1,7 +1,8 @@
 import asyncio
 import json
+from contextlib import asynccontextmanager
 from typing import cast
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from pydantic import UUID4
@@ -9,15 +10,15 @@ from pydantic import UUID4
 from mealie.db.db_setup import session_context
 from mealie.lang.providers import get_locale_provider
 from mealie.schema.openai.recipe_ingredient import OpenAIIngredient, OpenAIIngredients
-from mealie.schema.recipe.recipe import Recipe
+from mealie.schema.recipe.recipe import RecipeDraft
 from mealie.schema.recipe.recipe_ingredient import (
-    CreateIngredientFood,
-    CreateIngredientUnit,
-    IngredientFood,
-    IngredientUnit,
+    IngredientFoodCreate,
+    IngredientFoodOut,
+    IngredientFoodSave,
+    IngredientUnitCreate,
+    IngredientUnitOut,
     ParsedIngredient,
     RecipeIngredient,
-    SaveIngredientFood,
 )
 from mealie.services.openai import OpenAIService
 from mealie.services.parser_services import RegisteredParser, get_parser
@@ -27,7 +28,9 @@ from tests.utils.fixture_schemas import TestUser
 
 def test_openai_parser(
     unique_local_group_id: UUID4,
-    parsed_ingredient_data: tuple[list[IngredientFood], list[IngredientUnit]],  # required so database is populated
+    parsed_ingredient_data: tuple[
+        list[IngredientFoodOut], list[IngredientUnitOut]
+    ],  # required so database is populated
     monkeypatch: pytest.MonkeyPatch,
 ):
     ingredient_count = random_int(10, 20)
@@ -51,7 +54,6 @@ def test_openai_parser(
 
     def mock_openai_init(self, repos):
         self.repos = repos
-        self.custom_prompt_dir = None
 
     monkeypatch.setattr(OpenAIService, "__init__", mock_openai_init)
 
@@ -68,39 +70,99 @@ def test_openai_parser(
             assert output.input == input
 
 
-def test_openai_parser_sanitize_output(
+def test_openai_parser_rejects_extra(
     unique_local_group_id: UUID4,
-    unique_user: TestUser,
-    parsed_ingredient_data: tuple[list[IngredientFood], list[IngredientUnit]],  # required so database is populated
+    parsed_ingredient_data: tuple[
+        list[IngredientFoodOut], list[IngredientUnitOut]
+    ],  # required so database is populated
     monkeypatch: pytest.MonkeyPatch,
 ):
-    async def mock_get_raw_response(self, prompt: str, content: list[dict], response_schema, provider) -> MagicMock:
-        # Create data with null character in JSON to test preprocessing
-        data = OpenAIIngredients(
+    async def mock_get_response(self, prompt: str, message: str, *args, **kwargs) -> OpenAIIngredients:
+        return OpenAIIngredients(
             ingredients=[
                 OpenAIIngredient(
-                    quantity=random_int(0, 10),
-                    unit="",
-                    food="there is a null character here: \x00",
+                    quantity=1,
+                    unit="tablespoon",
+                    food="fresh lemon juice",
                     note="",
-                )
+                ),
+                OpenAIIngredient(
+                    quantity=2,
+                    unit="teaspoon",
+                    food="zest",
+                    note="",
+                ),
             ]
         )
 
-        # Create a mock raw response which matches the OpenAI chat response format
-        mock_response = MagicMock()
-        mock_response.choices = [MagicMock()]
-        mock_response.choices[0].message.content = data.model_dump_json()
-        return mock_response
+    monkeypatch.setattr(OpenAIService, "get_response", mock_get_response)
 
-    # Mock the raw response here since we want to make sure our service executes processing before loading the model
-    monkeypatch.setattr(OpenAIService, "_get_raw_response", mock_get_raw_response)
+    def mock_openai_init(self, repos):
+        self.repos = repos
+
+    monkeypatch.setattr(OpenAIService, "__init__", mock_openai_init)
+
+    with session_context() as session:
+        parser = get_parser(RegisteredParser.openai, unique_local_group_id, session, get_locale_provider())
+
+        with pytest.raises(ValueError, match="Expected 1, got 2"):
+            asyncio.run(parser.parse(["1 tablespoon fresh lemon juice, plus 2 teaspoons zest"]))
+
+
+def test_openai_parser_sanitize_output(
+    unique_local_group_id: UUID4,
+    unique_user: TestUser,
+    parsed_ingredient_data: tuple[
+        list[IngredientFoodOut], list[IngredientUnitOut]
+    ],  # required so database is populated
+    monkeypatch: pytest.MonkeyPatch,
+):
+    # Create data with null character in JSON to test preprocessing
+    data = OpenAIIngredients(
+        ingredients=[
+            OpenAIIngredient(
+                quantity=random_int(0, 10),
+                unit="",
+                food="there is a null character here: \x00",
+                note="",
+            )
+        ]
+    )
+
+    # Create a mock raw response which matches the OpenAI chat response format
+    body = json.dumps(
+        {
+            "id": "chatcmpl-test",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "test-model",
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"content": data.model_dump_json(), "role": "assistant"},
+                    "finish_reason": "stop",
+                }
+            ],
+        }
+    )
+
+    def mock_get_client(self, provider) -> MagicMock:
+        client = MagicMock()
+
+        @asynccontextmanager
+        async def _raw_response(*args, **kwargs):
+            yield MagicMock(text=AsyncMock(return_value=body))
+
+        client.chat.completions.with_streaming_response.parse = MagicMock(side_effect=_raw_response)
+        return client
+
+    # Mock the client here since we want to make sure our service executes processing before loading the model
+    monkeypatch.setattr(OpenAIService, "get_client", mock_get_client)
 
     def mock_openai_init(self, repos):
         from unittest.mock import MagicMock
 
         self.repos = repos
-        self.custom_prompt_dir = None
         self.default_provider = MagicMock()
         self.audio_provider = None
         self.image_provider = None
@@ -118,19 +180,56 @@ def test_openai_parser_sanitize_output(
         assert parsed_ing.ingredient.food.name == "there is a null character here: "
 
         # Make sure we can create a recipe with this ingredient
-        assert isinstance(parsed_ing.ingredient.food, CreateIngredientFood)
+        assert isinstance(parsed_ing.ingredient.food, IngredientFoodCreate)
         food = unique_user.repos.ingredient_foods.create(
-            parsed_ing.ingredient.food.cast(SaveIngredientFood, group_id=unique_user.group_id)
+            parsed_ing.ingredient.food.cast(IngredientFoodSave, group_id=unique_user.group_id)
         )
         parsed_ing.ingredient.food = food
         unique_user.repos.recipes.create(
-            Recipe(
+            RecipeDraft(
                 user_id=unique_user.user_id,
                 group_id=unique_user.group_id,
                 name=random_string(),
                 recipe_ingredient=[parsed_ing.ingredient],
             )
         )
+
+
+def test_openai_parser_substitutes(
+    unique_local_group_id: UUID4,
+    parsed_ingredient_data: tuple[
+        list[IngredientFoodOut], list[IngredientUnitOut]
+    ],  # required so database is populated
+):
+    """
+    An extracted alternative that resolves to an existing food becomes a food substitution, and
+    one that resolves to nothing is kept as a note, so the alternative survives either way.
+    """
+
+    unknown = "unobtainium extract"
+
+    with session_context() as session:
+        from mealie.services.parser_services.openai.parser import OpenAIParser
+
+        parser = cast(
+            OpenAIParser, get_parser(RegisteredParser.openai, unique_local_group_id, session, get_locale_provider())
+        )
+
+        substitutions = parser._convert_substitutes(
+            ["onion", "thisismyalias", "   ", unknown, "potatoes"],
+            IngredientFoodCreate(name="potatoes"),
+        )
+
+        onion = parser.data_matcher.find_food_match("onion")
+        aliased = parser.data_matcher.find_food_match("thisismyalias")
+        assert onion and aliased
+
+    # the blank is dropped, and "potatoes" resolves back to the ingredient's own food
+    assert [(sub.substitute_food_id, sub.note) for sub in substitutions] == [
+        (onion.id, None),
+        (aliased.id, None),
+        (None, unknown),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -269,7 +368,9 @@ def test_openai_parser_confidence(
     food_range: tuple[float, float],
     note_range: tuple[float, float],
     unique_local_group_id: UUID4,
-    parsed_ingredient_data: tuple[list[IngredientFood], list[IngredientUnit]],  # required so database is populated
+    parsed_ingredient_data: tuple[
+        list[IngredientFoodOut], list[IngredientUnitOut]
+    ],  # required so database is populated
 ):
     """Test the _calculate_confidence method of OpenAIParser with various input scenarios."""
 
@@ -284,8 +385,8 @@ def test_openai_parser_confidence(
         ingredient = RecipeIngredient(
             original_text=original_text,
             quantity=quantity,
-            unit=CreateIngredientUnit(name=unit) if unit else None,
-            food=CreateIngredientFood(name=food) if food else None,
+            unit=IngredientUnitCreate(name=unit) if unit else None,
+            food=IngredientFoodCreate(name=food) if food else None,
             note=note if note else None,
         )
 

@@ -53,12 +53,21 @@
         </div>
       </v-form>
     </div>
+
+    <div class="mt-10">
+      <v-card variant="outlined" style="border-color: lightgray;">
+        <v-card-text>
+          <GroupAIPromptEditor />
+        </v-card-text>
+      </v-card>
+    </div>
   </v-container>
 </template>
 
 <script setup lang="ts">
 import GroupPreferencesEditor from "~/components/Domain/Group/GroupPreferencesEditor.vue";
 import GroupAIProviderSettingsEditor from "~/components/Domain/Group/GroupAIProviderSettingsEditor.vue";
+import GroupAIPromptEditor from "~/components/Domain/Group/GroupAIPromptEditor.vue";
 import { useGroupSelf } from "~/composables/use-groups";
 import { useAIProviders } from "~/composables/use-ai-providers";
 import { alert } from "~/composables/use-toast";
@@ -66,7 +75,7 @@ import type { AIProviderCreate, AIProviderUpdate } from "~/lib/api/types/group";
 import type { VForm } from "~/types/auto-forms";
 
 definePageMeta({
-  middleware: ["can-manage-only"],
+  middleware: ["auth", "can-manage-only"],
 });
 
 const { group, actions: groupActions } = useGroupSelf();
@@ -74,6 +83,14 @@ const i18n = useI18n();
 
 useSeoMeta({
   title: i18n.t("group.group"),
+});
+
+// useGroupSelf() caches data in a module-level singleton for the lifetime of the tab,
+// so revisiting this page via client-side navigation can otherwise show stale
+// preferences/AI settings if they were changed elsewhere (e.g. Admin Groups panel)
+// in the same session. Force a revalidation whenever this page is entered.
+onMounted(() => {
+  groupActions.refresh();
 });
 
 const refGroupPrefsEditForm = ref<VForm | null>(null);

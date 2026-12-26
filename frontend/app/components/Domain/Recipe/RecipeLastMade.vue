@@ -3,6 +3,7 @@
     <div>
       <BaseDialog
         v-model="madeThisDialog"
+        bottom-sheet
         :loading="madeThisFormLoading"
         :icon="$globals.icons.chefHat"
         :title="$t('recipe.made-this')"
@@ -22,7 +23,7 @@
               rows="4"
             />
             <div v-if="childRecipes?.length">
-              <v-card-text class="pt-6 pb-0">
+              <v-card-text class="pt-6 pb-0 text-title-medium">
                 {{ $t('recipe.include-linked-recipes') }}
               </v-card-text>
               <v-list>
@@ -45,14 +46,13 @@
               </v-list>
             </div>
             <v-container>
-              <v-row>
-                <v-col cols="6">
+              <v-row class="mt-4">
+                <v-col cols="5">
                   <v-menu
                     v-model="datePickerMenu"
                     :close-on-content-click="false"
                     transition="scale-transition"
                     offset-y
-                    max-width="290px"
                   >
                     <template #activator="{ props: activatorProps }">
                       <v-text-field
@@ -60,6 +60,8 @@
                         :prepend-icon="$globals.icons.calendar"
                         v-bind="activatorProps"
                         readonly
+                        density="compact"
+                        min-width="160"
                       />
                     </template>
                     <v-date-picker
@@ -72,7 +74,7 @@
                   </v-menu>
                 </v-col>
                 <v-spacer />
-                <v-col cols="auto" align-self="center">
+                <v-col cols="auto">
                   <AppButtonUpload
                     v-if="!newTimelineEventImage"
                     class="ml-auto"
@@ -93,10 +95,9 @@
                 </v-col>
               </v-row>
               <v-row v-if="newTimelineEventImage && newTimelineEventImagePreviewUrl">
-                <v-col cols="12" align-self="center">
+                <v-col cols="12">
                   <ImageCropper
                     :img="newTimelineEventImagePreviewUrl"
-                    cropper-height="20vh"
                     cropper-width="100%"
                     @save="updateUploadedImage"
                   />
@@ -105,6 +106,35 @@
             </v-container>
           </v-form>
         </v-card-text>
+      </BaseDialog>
+      <BaseDialog
+        v-model="editLastMadeDialog"
+        :loading="editLastMadeLoading"
+        :icon="$globals.icons.calendarEdit"
+        :title="$t('general.last-made')"
+        :submit-text="$t('general.save')"
+        can-submit
+        @submit="saveLastMade"
+      >
+        <v-card-text class="d-flex justify-center">
+          <v-date-picker
+            v-model="editLastMadeDate"
+            hide-header
+            :first-day-of-week="firstDayOfWeek"
+            :local="$i18n.locale"
+          />
+        </v-card-text>
+        <template #custom-card-action>
+          <v-btn
+            v-if="lastMade"
+            variant="text"
+            color="error"
+            :disabled="editLastMadeLoading"
+            @click="clearLastMade"
+          >
+            {{ $t("general.clear") }}
+          </v-btn>
+        </template>
       </BaseDialog>
     </div>
     <div>
@@ -115,25 +145,26 @@
               <v-btn
                 rounded
                 variant="outlined"
-                size="x-large"
+                size="large"
                 v-bind="tooltipProps"
+                class="font-weight-400"
                 style="border-color: rgb(var(--v-theme-primary));"
-                @click="madeThisDialog = true"
+                @click="isEditForm ? openEditLastMade() : madeThisDialog = true"
               >
                 <v-icon start size="large" color="primary">
                   {{ $globals.icons.calendar }}
                 </v-icon>
-                <span class="text-body-1 opacity-80">
-                  <b>{{ $t("general.last-made") }}</b>
+                <span class="opacity-80">
+                  <strong>{{ $t("general.last-made") }}</strong>
                   <br>
                   {{ lastMade ? $d(new Date(lastMade)) : $t("general.never") }}
                 </span>
                 <v-icon end size="large" color="primary">
-                  {{ $globals.icons.createAlt }}
+                  {{ isEditForm ? $globals.icons.edit : $globals.icons.createAlt }}
                 </v-icon>
               </v-btn>
             </template>
-            <span>{{ $t("recipe.made-this") }}</span>
+            <span>{{ isEditForm ? $t("general.edit") : $t("recipe.made-this") }}</span>
           </v-tooltip>
         </v-row>
       </div>
@@ -147,15 +178,17 @@ import { formatISO } from "date-fns";
 import { useUserApi } from "~/composables/api";
 import { alert } from "~/composables/use-toast";
 import { useHouseholdSelf } from "~/composables/use-households";
-import type { Recipe, RecipeTimelineEventIn, RecipeTimelineEventOut } from "~/lib/api/types/recipe";
+import { usePageState } from "~/composables/recipe-page/shared-state";
+import type { RecipeOut, RecipeTimelineEventIn, RecipeTimelineEventOut } from "~/lib/api/types/recipe";
 import type { VForm } from "~/types/auto-forms";
 
-const props = defineProps<{ recipe: Recipe }>();
+const props = defineProps<{ recipe: RecipeOut }>();
 const emit = defineEmits<{
   eventCreated: [event: RecipeTimelineEventOut];
 }>();
 
 const madeThisDialog = ref(false);
+const { isEditForm } = usePageState(props.recipe.slug);
 const userApi = useUserApi();
 const { household } = useHouseholdSelf();
 const i18n = useI18n();
@@ -166,7 +199,7 @@ const newTimelineEvent = ref<RecipeTimelineEventIn>({
   eventType: "comment",
   eventMessage: "",
   timestamp: undefined,
-  recipeId: props.recipe?.id || "",
+  recipeId: props.recipe.id,
 });
 const newTimelineEventImage = ref<Blob | File>();
 const newTimelineEventImageName = ref<string>("");
@@ -176,14 +209,11 @@ const newTimelineEventTimestampString = computed(() => {
   return formatISO(newTimelineEventTimestamp.value, { representation: "date" });
 });
 
-const lastMade = ref(props.recipe.lastMade);
+const lastMade = ref<string>();
 const lastMadeReady = ref(false);
 onMounted(async () => {
-  if (!auth.user?.value?.householdSlug) {
-    lastMade.value = props.recipe.lastMade;
-  }
-  else {
-    const { data } = await userApi.households.getCurrentUserHouseholdRecipe(props.recipe.slug || "");
+  if (auth.user?.value?.householdSlug) {
+    const { data } = await userApi.households.getCurrentUserHouseholdRecipe(props.recipe.slug);
     lastMade.value = data?.lastMade;
   }
 
@@ -234,6 +264,39 @@ function updateUploadedImage(fileObject: Blob) {
   newTimelineEventImagePreviewUrl.value = URL.createObjectURL(fileObject);
 }
 
+const editLastMadeDialog = ref(false);
+const editLastMadeLoading = ref(false);
+const editLastMadeDate = ref<Date>(new Date());
+
+function openEditLastMade() {
+  editLastMadeDate.value = lastMade.value ? new Date(lastMade.value) : new Date();
+  editLastMadeDialog.value = true;
+}
+
+async function saveLastMade() {
+  // the user only selects the date, so we set the time to end of day local time
+  const dateString = formatISO(editLastMadeDate.value, { representation: "date" });
+  await setLastMade(new Date(dateString + "T23:59:59").toISOString());
+}
+
+async function clearLastMade() {
+  await setLastMade(undefined);
+  editLastMadeDialog.value = false;
+}
+
+async function setLastMade(timestamp: string | undefined) {
+  editLastMadeLoading.value = true;
+  try {
+    await userApi.recipes.updateLastMade(props.recipe.slug, timestamp ?? null);
+    lastMade.value = timestamp;
+  }
+  catch (error) {
+    console.error("Failed to update last made date:", error);
+    alert.error(i18n.t("recipe.failed-to-update-recipe"));
+  }
+  editLastMadeLoading.value = false;
+}
+
 const datePickerMenu = ref(false);
 const madeThisFormLoading = ref(false);
 
@@ -248,7 +311,7 @@ function resetMadeThisForm() {
 }
 
 async function createTimelineEvent() {
-  if (!(newTimelineEventTimestampString.value && props.recipe?.id && props.recipe?.slug)) {
+  if (!newTimelineEventTimestampString.value) {
     return;
   }
 
@@ -307,12 +370,12 @@ async function createTimelineEvent() {
       console.error(`Failed to create timeline event for child recipe ${childRecipe.slug}:`, error);
     }
 
-    if (
-      newTimelineEvent.value.timestamp
-      && (!childRecipe.lastMade || newTimelineEvent.value.timestamp > childRecipe.lastMade)
-    ) {
+    if (newTimelineEvent.value.timestamp) {
       try {
-        await userApi.recipes.updateLastMade(childRecipe.slug || "", newTimelineEvent.value.timestamp);
+        const { data } = await userApi.households.getCurrentUserHouseholdRecipe(childRecipe.slug || "");
+        if (!data?.lastMade || newTimelineEvent.value.timestamp > data.lastMade) {
+          await userApi.recipes.updateLastMade(childRecipe.slug || "", newTimelineEvent.value.timestamp);
+        }
       }
       catch (error) {
         console.error(`Failed to update last made date for child recipe ${childRecipe.slug}:`, error);

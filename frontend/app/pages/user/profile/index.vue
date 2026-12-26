@@ -57,7 +57,7 @@
               style="gap: 0.8rem"
             >
               <StatsCards
-                v-for="(value, key) in stats"
+                v-for="(value, key) in filteredStats"
                 :key="`${key}-${value}`"
                 :min-width="$vuetify.display.xs ? '100%' : '158'"
                 :icon="getStatsIcon(key)"
@@ -176,7 +176,7 @@
         </v-col>
         <AdvancedOnly>
           <v-col
-            v-if="user.advanced"
+            v-if="user.canManageHousehold"
             cols="12"
             sm="12"
             md="6"
@@ -194,6 +194,7 @@
         </AdvancedOnly>
         <AdvancedOnly>
           <v-col
+            v-if="user.canManageHousehold"
             cols="12"
             sm="12"
             md="6"
@@ -285,6 +286,7 @@ import UserInviteDialog from "~/components/Domain/User/UserInviteDialog.vue";
 
 definePageMeta({
   name: "UserProfile",
+  middleware: ["auth"],
   scrollToTop: true,
 });
 
@@ -320,6 +322,16 @@ const { data: stats } = useAsyncData(useAsyncKey(), async () => {
   if (data) {
     return data;
   }
+});
+
+const filteredStats = computed(() => {
+  const statsData = stats.value;
+  if (!statsData) return {};
+  if (!user.value?.canManage) {
+    const { totalUsers, ...rest } = statsData;
+    return rest;
+  }
+  return statsData;
 });
 
 const statsText: { [key: string]: string } = {

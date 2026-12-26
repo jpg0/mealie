@@ -13,7 +13,7 @@
             file-name="profile"
             accept="image/*"
             :url="`/api/users/${userCopy.id}/image`"
-            @uploaded="auth.refresh()"
+            @uploaded="auth.getSession()"
           />
         </div>
       </template>
@@ -87,6 +87,7 @@
                     <v-text-field
                       v-model="userCopy.email"
                       :label="$t('user.email')"
+                      :rules="[validators.required, validators.email]"
                       validate-on="blur"
                       required
                       density="comfortable"
@@ -231,6 +232,11 @@ import { useUserActivityPreferences } from "~/composables/use-users/preferences"
 import useDefaultActivity from "~/composables/use-default-activity";
 import { ActivityKey } from "~/lib/api/types/activity";
 import type { UserBase } from "~/lib/api/types/user";
+import type { VForm } from "~/types/auto-forms";
+
+definePageMeta({
+  middleware: ["auth"],
+});
 
 const i18n = useI18n();
 const auth = useMealieAuth();
@@ -263,7 +269,12 @@ const password = reactive({
 
 const passwordsMatch = computed(() => password.newOne === password.newTwo && password.newOne.length > 0);
 
+const userUpdate = ref<VForm | null>(null);
+
 async function updateUser() {
+  const { valid } = (await userUpdate.value?.validate()) ?? { valid: false };
+  if (!valid) return;
+
   const userData = userCopy.value;
   if (!userData?.id || !userData.email) return;
 
@@ -286,7 +297,7 @@ async function updateUser() {
 
   const { response } = await api.users.updateOne(userData.id, updatePayload);
   if (response?.status === 200) {
-    auth.refresh();
+    auth.getSession();
   }
 }
 
@@ -300,7 +311,9 @@ async function updatePassword() {
   });
 
   if (response?.status === 200) {
-    console.log("Password Changed");
+    // The new password invalidates this session server-side, so end it here rather than letting the
+    // next request fail its way to the login page.
+    await auth.signOut();
   }
 }
 </script>

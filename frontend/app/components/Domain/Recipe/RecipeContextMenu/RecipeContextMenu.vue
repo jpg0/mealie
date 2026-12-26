@@ -38,28 +38,18 @@
         v-bind="contentProps"
         @print="$emit('print')"
         @deleted="$emit('deleted', $event)"
+        @mealplan-edit="$emit('mealplanEdit')"
+        @mealplan-remove="$emit('mealplanRemove')"
       />
     </v-menu>
   </div>
 </template>
 
 <script setup lang="ts">
-import type { Recipe } from "~/lib/api/types/recipe";
+import type { RecipeOut } from "~/lib/api/types/recipe";
+import type { ContextMenuIncludes } from "./RecipeContextMenuContent.vue";
 
-interface ContextMenuIncludes {
-  delete?: boolean;
-  edit?: boolean;
-  download?: boolean;
-  duplicate?: boolean;
-  mealplanner?: boolean;
-  shoppingList?: boolean;
-  print?: boolean;
-  printPreferences?: boolean;
-  share?: boolean;
-  recipeActions?: boolean;
-}
-
-interface ContextMenuItem {
+export interface ContextMenuItem {
   title: string;
   icon: string;
   color?: string;
@@ -68,7 +58,7 @@ interface ContextMenuItem {
 }
 
 interface Props {
-  useItems?: ContextMenuIncludes;
+  useItems?: Partial<ContextMenuIncludes>;
   appendItems?: ContextMenuItem[];
   leadingItems?: ContextMenuItem[];
   menuTop?: boolean;
@@ -77,7 +67,7 @@ interface Props {
   slug: string;
   menuIcon?: string | null;
   name: string;
-  recipe?: Recipe;
+  recipe?: RecipeOut;
   recipeId: string;
   recipeScale?: number;
 }
@@ -87,6 +77,7 @@ const props = withDefaults(defineProps<Props>(), {
     delete: true,
     edit: true,
     download: true,
+    downloadPdf: true,
     duplicate: false,
     mealplanner: true,
     shoppingList: true,
@@ -109,6 +100,8 @@ defineEmits<{
   [key: string]: any;
   print: [];
   deleted: [slug: string];
+  mealplanRemove: [];
+  mealplanEdit: [];
 }>();
 
 const { $globals } = useNuxtApp();

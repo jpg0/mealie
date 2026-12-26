@@ -4,11 +4,17 @@
     },
     "recipe": {
         "unique-name-error": "Názov receptu musí byť jedinečný",
-        "recipe-created": "Vytvorený recept",
+        "recipe-created": "Recept bol vytvorený",
+        "made-this-as-side": "{name} to pripravil(a) ako prílohu",
+        "made-this-for-breakfast": "{name} to pripravil(a) na raňajky",
+        "made-this-for-lunch": "{name} to pripravil(a) na obed",
+        "made-this-for-dinner": "{name} to pripravil(a) na večeru",
+        "made-this-for-snack": "{name} to pripravil(a) ako pochutinu",
+        "made-this-for-drink": "{name} to pripravil(a) ako nápoj",
+        "made-this-for-dessert": "{name} to pripravil(a) ako dezert",
         "recipe-image-deleted": "Obrázok receptu bol vymazaný",
         "recipe-defaults": {
-            "ingredient-note": "1 šálka múky",
-            "step-text": "Postup receptu, ako aj ďalšie polia na stránke receptu podporujú markdown syntax.\n\n**Pridanie odkazu**\n\n[Môj odkaz](https://demo.mealie.io)\n"
+            "name": "Nový recept"
         },
         "servings-text": {
             "makes": "Porcie",
@@ -19,20 +25,57 @@
             "yields": "Počet porcií"
         },
         "and-amount": "a {amount}",
-        "or-ingredient": "alebo {ingredient}",
+        "pdf": {
+            "cookbook": "Kuchárka",
+            "contents": "Obsah",
+            "ingredients": "Suroviny",
+            "instructions": "Postup",
+            "notes": "Poznámky",
+            "prep-time": "Príprava",
+            "cook-time": "Tepelná úprava",
+            "total-time": "Celkom"
+        },
+        "import-errors": {
+            "ai-not-enabled": "Služby AI nie sú zapnuté",
+            "ai-request-failed": "Poskytovateľ AI nedokázal požiadavku spracovať. Skúste to znova",
+            "document-too-many-images": "Súbor {filename} obsahuje príliš veľa obrázkov na spracovanie (viac ako {max_images}).",
+            "document-unreadable": "Súbor {filename} sa nepodarilo prečítať. Môže byť prázdny, poškodený, chránený heslom alebo neobsahuje žiadny text.",
+            "image-provider-not-enabled": "Služby AI pre obrázky nie sú zapnuté",
+            "invalid-mealie-export": "Vyzerá to ako recept exportovaný z Mealie, ale nepodarilo sa ho importovať",
+            "no-recipe-found": "V zadanom zdroji sa nenašiel žiadny recept",
+            "no-source": "Nebol zadaný žiadny obsah, obrázky ani URL",
+            "provider-returned-nothing": "Poskytovateľ AI nevrátil žiadny recept",
+            "unknown-error": "Pri vytváraní receptu sa niečo pokazilo. Skúste to znova",
+            "unreadable-source": "Zo zadaného zdroja sa nepodarilo prečítať žiadny obsah",
+            "video-download-failed": "Video sa nepodarilo stiahnuť. Môže byť súkromné, odstránené alebo z nepodporovanej stránky"
+        },
         "create-progress": {
-            "creating-recipe-with-ai": "Vytváranie receptu pomocou umelej inteligencie...",
-            "creating-recipe-from-transcript-with-ai": "Vytvorenie receptu na základe prepisu pomocou umelej inteligencie...",
+            "creating-recipe": "Vytváranie receptu...",
+            "creating-recipe-from-transcript-with-ai": "Vytváranie receptu z prepisu pomocou AI...",
             "creating-recipe-from-webpage-data": "Vytváranie receptu na základe údajov z webovej stránky...",
             "downloading-image": "Sťahovanie obrázka...",
             "downloading-video": "Sťahovanie videa...",
-            "extracting-recipe-data": "Získavam údaje z receptu...",
-            "fetching-webpage": "Načítavam webovú stránku...",
-            "transcribing-audio-with-ai": "Prepisujem audio pomocou umelej inteligencie..."
+            "enriching-instructions": "Dopĺňanie podrobností ku krokom...",
+            "extracting-recipe-data": "Získavanie údajov receptu...",
+            "fetching-webpage": "Načítavanie webovej stránky...",
+            "organizing-recipe": "Usporadúvanie receptu...",
+            "reading-images-with-ai": "Čítanie obrázkov pomocou AI...",
+            "reading-source-with-ai": "Čítanie zdroja pomocou AI...",
+            "transcribing-audio-with-ai": "Prepisovanie zvuku pomocou AI...",
+            "translating-recipe": "Prekladanie receptu..."
         }
     },
     "mealplan": {
-        "no-recipes-match-your-rules": "Žiadne recepty nezodpovedajú vašim pravidlám"
+        "no-recipes-match-your-rules": "Žiadne recepty nezodpovedajú vašim pravidlám",
+        "entry-type": {
+            "breakfast": "raňajky",
+            "lunch": "obed",
+            "dinner": "večera",
+            "side": "príloha",
+            "snack": "pochutina",
+            "drink": "nápoj",
+            "dessert": "dezert"
+        }
     },
     "user": {
         "user-updated": "Používateľ bol aktualizovaný",
@@ -44,9 +87,10 @@
         "report-deleted": "Hlásenie bolo vymazané."
     },
     "exceptions": {
-        "permission_denied": "Nemáte oprávnenia na vykonanie tejto akcie",
+        "permission-denied": "Na túto akciu nemáte oprávnenie",
         "recursive-recipe-link": "Recept nemôže odkazovať na seba, priamo alebo nepriamo",
         "no-entry-found": "404 - Požadovaná stránka nebola nájdená",
+        "rate-limit-error": "Poskytovateľ AI obmedzuje počet požiadaviek. Chvíľu počkajte a skúste to znova",
         "integrity-error": "Chyba integrity databázy",
         "username-conflict-error": "Toto meno používateľa je už obsadené",
         "email-conflict-error": "Tento e-mail sa už používa"
@@ -58,7 +102,43 @@
         "generic-updated-with-url": "{name} bol aktualizovaný, {url}",
         "generic-duplicated": "{name} bol duplikovaný",
         "generic-deleted": "{name} bol vymazaný",
-        "logged-out": "Odhlásený"
+        "logged-out": "Odhlásený",
+        "event-title": {
+            "test-message": "Testovacia správa",
+            "webhook-task": "Úloha webhooku",
+            "recipe-created": "Recept bol vytvorený",
+            "recipe-updated": "Recept bol upravený",
+            "recipe-deleted": "Recept bol vymazaný",
+            "user-signup": "Registrácia používateľa",
+            "data-migrations": "Migrácie údajov",
+            "data-export": "Export údajov",
+            "data-import": "Import údajov",
+            "mealplan-entry-created": "Položka jedálnička bola vytvorená",
+            "mealplan-entry-updated": "Položka jedálnička bola upravená",
+            "mealplan-entry-deleted": "Položka jedálnička bola vymazaná",
+            "shopping-list-created": "Nákupný zoznam bol vytvorený",
+            "shopping-list-updated": "Nákupný zoznam bol upravený",
+            "shopping-list-deleted": "Nákupný zoznam bol vymazaný",
+            "cookbook-created": "Kuchárka bola vytvorená",
+            "cookbook-updated": "Kuchárka bola upravená",
+            "cookbook-deleted": "Kuchárka bola vymazaná",
+            "tag-created": "Štítok bol vytvorený",
+            "tag-updated": "Štítok bol upravený",
+            "tag-deleted": "Štítok bol vymazaný",
+            "category-created": "Kategória bola vytvorená",
+            "category-updated": "Kategória bola upravená",
+            "category-deleted": "Kategória bola vymazaná",
+            "label-created": "Označenie bolo vytvorené",
+            "label-updated": "Označenie bolo upravené",
+            "label-deleted": "Označenie bolo vymazané"
+        },
+        "test-message-body": "Toto je testovacie upozornenie z Mealie.",
+        "mealplan-entry-created": "Položka jedálnička na {date} ({entry_type}) bola vytvorená",
+        "mealplan-entry-updated": "Položka jedálnička na {date} ({entry_type}) bola upravená",
+        "mealplan-entry-deleted": "Položka jedálnička na {date} ({entry_type}) bola vymazaná",
+        "mealplan-range-entry-created": "Položka jedálnička na {date} až {end_date} ({entry_type}) bola vytvorená",
+        "mealplan-range-entry-updated": "Položka jedálnička na {date} až {end_date} ({entry_type}) bola upravená",
+        "mealplan-range-entry-deleted": "Položka jedálnička na {date} až {end_date} ({entry_type}) bola vymazaná"
     },
     "datetime": {
         "year": "rok|roky",
